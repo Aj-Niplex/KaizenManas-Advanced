@@ -28,6 +28,7 @@ val ASRProviderSetting.typeName: String
         is ASRProviderSetting.MiMo -> "MiMo"
         is ASRProviderSetting.Step -> "Step"
         is ASRProviderSetting.DeepSeek -> "DeepSeek"
+        is ASRProviderSetting.XAI -> "Grok (xAI)"
     }
 
 @Composable
@@ -69,6 +70,7 @@ fun ASRProviderConfigure(
                 is ASRProviderSetting.MiMo -> miMoASRItems(setting, onValueChange)
                 is ASRProviderSetting.Step -> stepASRItems(setting, onValueChange)
                 is ASRProviderSetting.DeepSeek -> deepSeekASRItems(setting, onValueChange)
+                is ASRProviderSetting.XAI -> xaiASRItems(setting, onValueChange)
             }
         }
     }
@@ -602,3 +604,95 @@ private fun CardGroupScope.deepSeekASRItems(
 }
 
 private val DEEPSEEK_ASR_SAMPLE_RATES = listOf(8000, 16000, 22050, 24000, 32000, 44100, 48000)
+
+private fun CardGroupScope.xaiASRItems(
+    setting: ASRProviderSetting.XAI,
+    onValueChange: (ASRProviderSetting) -> Unit
+) {
+    formItem(
+        headlineContent = { Text(stringResource(R.string.setting_asr_configure_api_key)) },
+        supportingContent = { Text("xAI API Key (console.x.ai)") }
+    ) {
+        OutlinedTextField(
+            value = setting.apiKey,
+            onValueChange = { onValueChange(setting.copy(apiKey = it)) },
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text("xai-...") }
+        )
+    }
+
+    formItem(
+        headlineContent = { Text(stringResource(R.string.setting_asr_configure_base_url)) },
+        supportingContent = { Text("Endpoint: {Base URL}/v1/stt") }
+    ) {
+        OutlinedTextField(
+            value = setting.baseUrl,
+            onValueChange = { onValueChange(setting.copy(baseUrl = it)) },
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text("https://api.x.ai") }
+        )
+    }
+
+    formItem(
+        headlineContent = { Text(stringResource(R.string.setting_asr_configure_model)) },
+        supportingContent = { Text("xAI Speech-to-Text model ID") }
+    ) {
+        OutlinedTextField(
+            value = setting.model,
+            onValueChange = { onValueChange(setting.copy(model = it)) },
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text("grok-voice-transcribe-2.0") }
+        )
+    }
+
+    formItem(
+        headlineContent = { Text(stringResource(R.string.setting_asr_configure_language)) },
+        supportingContent = { Text("ISO-639-1 code (e.g. en, hi, ja); leave blank for auto-detect") }
+    ) {
+        OutlinedTextField(
+            value = setting.language,
+            onValueChange = { onValueChange(setting.copy(language = it)) },
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text("auto") }
+        )
+    }
+
+    switchItem(
+        checked = setting.format,
+        onCheckedChange = { onValueChange(setting.copy(format = it)) },
+        headlineContent = { Text("Smart Formatting (ITN)") },
+        supportingContent = { Text("Format numbers, dates, and punctuation when a language is specified") },
+    )
+
+    formItem(
+        headlineContent = { Text(stringResource(R.string.setting_asr_configure_sample_rate)) },
+        supportingContent = { Text("Recording sample rate (16000 Hz recommended)") }
+    ) {
+        SelectTextField(
+            value = "${setting.sampleRate} Hz",
+            options = XAI_ASR_SAMPLE_RATES,
+            onOptionSelected = { onValueChange(setting.copy(sampleRate = it)) },
+            readOnly = true,
+            optionToString = { "$it Hz" },
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+
+    formItem(
+        headlineContent = { Text(stringResource(R.string.setting_asr_configure_segment_duration)) },
+        supportingContent = { Text("Auto-upload interval in seconds (0 = upload only when stopped)") }
+    ) {
+        OutlinedNumberInput(
+            value = setting.segmentDurationSec,
+            onValueChange = { value ->
+                if (value in 0..180) {
+                    onValueChange(setting.copy(segmentDurationSec = value))
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            label = "Segment Duration (s)"
+        )
+    }
+}
+
+private val XAI_ASR_SAMPLE_RATES = listOf(8000, 16000, 22050, 24000, 44100, 48000)

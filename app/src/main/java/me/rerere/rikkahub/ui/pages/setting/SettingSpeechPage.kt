@@ -396,6 +396,7 @@ private fun AddASRProviderButton(onAdd: (ASRProviderSetting) -> Unit) {
             { ASRProviderSetting.MiMo() },
             { ASRProviderSetting.Step() },
             { ASRProviderSetting.DeepSeek() },
+            { ASRProviderSetting.XAI() },
         )
     }
 

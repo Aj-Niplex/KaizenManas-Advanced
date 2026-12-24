@@ -197,6 +197,29 @@ sealed class ASRProviderSetting {
             copy(id = id, name = name)
     }
 
+    /**
+     * xAI Grok Speech-to-Text ([POST {baseUrl}/v1/stt]).
+     * Multipart form upload where option fields (`model`, `language`, `format`)
+     * must precede the `file` field. Response JSON: `{"text": "..."}`.
+     * Docs: https://docs.grok.com/developers/model-capabilities/audio/speech-to-text
+     */
+    @Serializable
+    @SerialName("xai")
+    data class XAI(
+        override val id: Uuid = Uuid.random(),
+        override val name: String = "Grok STT",
+        val apiKey: String = "",
+        val baseUrl: String = "https://api.x.ai",
+        val model: String = "grok-voice-transcribe-2.0",
+        val language: String = "",
+        val format: Boolean = true,
+        val sampleRate: Int = 16000,
+        val segmentDurationSec: Int = 30,
+    ) : ASRProviderSetting() {
+        override fun copyProvider(id: Uuid, name: String): ASRProviderSetting =
+            copy(id = id, name = name)
+    }
+
     companion object {
         val Types by lazy {
             listOf(
@@ -206,6 +229,7 @@ sealed class ASRProviderSetting {
                 MiMo::class,
                 Step::class,
                 DeepSeek::class,
+                XAI::class,
             )
         }
     }

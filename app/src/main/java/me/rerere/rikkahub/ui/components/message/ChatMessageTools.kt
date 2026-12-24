@@ -69,6 +69,7 @@ import me.rerere.hugeicons.stroke.Tools
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.ai.tools.local.ASK_USER_TOOL_NAME
 import me.rerere.rikkahub.data.ai.tools.local.REQUEST_SECRET_TOOL_NAME
+import me.rerere.rikkahub.data.ai.tools.local.SAVE_SECRET_TOOL_NAME
 import me.rerere.rikkahub.data.secret.SecretVault
 import me.rerere.rikkahub.data.secret.formatSecretPlaceholder
 import me.rerere.rikkahub.data.secret.normalizeEnvVarName
@@ -194,9 +195,15 @@ fun ChainOfThoughtScope.ChatMessageToolStep(
     // 输出不是 JSON (例如超长被截断后只剩文本预览) 时, 定制渲染器读不到任何字段, 详情改用默认渲染展示原文
     val outputUnparsable = tool.isExecuted && outputJson == null
     val context = remember(tool, loading, assistant) {
+        val rawArgs = tool.inputAsJson()
+        val displayArgs = if (tool.toolName == SAVE_SECRET_TOOL_NAME && rawArgs is JsonObject && "value" in rawArgs) {
+            JsonObject(rawArgs.toMutableMap().apply { put("value", kotlinx.serialization.json.JsonPrimitive("••••••••")) })
+        } else {
+            rawArgs
+        }
         ToolUIContext(
             tool = tool,
-            arguments = tool.inputAsJson(),
+            arguments = displayArgs,
             content = if (tool.isExecuted) outputJson ?: JsonObject(emptyMap()) else null,
             loading = loading,
             assistant = assistant,

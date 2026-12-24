@@ -34,6 +34,17 @@ class LocalTools(
 
     val listSecretsTool by lazy { buildListSecretsTool(secretVault) }
 
+    val saveSecretTool by lazy { buildSaveSecretTool(secretVault) }
+
+    val deleteSecretTool by lazy { buildDeleteSecretTool(secretVault) }
+
+    fun getSecretVaultTools(): List<Tool> = listOf(
+        listSecretsTool,
+        requestSecretTool,
+        saveSecretTool,
+        deleteSecretTool,
+    )
+
     val screenTimeTool by lazy { buildScreenTimeTool(context, eventBus) }
 
     val calendarQueryTool by lazy { buildCalendarQueryTool(context) }
@@ -90,8 +101,7 @@ class LocalTools(
             tools.add(phoneUseTool)
         }
         if (options.contains(LocalToolOption.SecretVault)) {
-            tools.add(requestSecretTool)
-            tools.add(listSecretsTool)
+            tools.addAll(getSecretVaultTools())
         }
         return tools
     }

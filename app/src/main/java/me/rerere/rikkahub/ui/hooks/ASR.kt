@@ -21,6 +21,7 @@ import me.rerere.asr.providers.MiMoASRController
 import me.rerere.asr.providers.OpenAIRealtimeASRController
 import me.rerere.asr.providers.StepASRController
 import me.rerere.asr.providers.VolcengineASRController
+import me.rerere.asr.providers.XAIASRController
 import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.data.datastore.getSelectedASRProvider
 import okhttp3.OkHttpClient
@@ -135,6 +136,11 @@ private class CustomAsrStateImpl(
             is ASRProviderSetting.DeepSeek -> {
                 if (provider.apiKey.isBlank()) return null
                 DeepSeekASRController(context, httpClient, provider)
+            }
+
+            is ASRProviderSetting.XAI -> {
+                if (provider.apiKey.isBlank()) return null
+                XAIASRController(context, httpClient, provider)
             }
         }
     }
