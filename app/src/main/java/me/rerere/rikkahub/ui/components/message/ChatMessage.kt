@@ -178,7 +178,7 @@ fun ChatMessage(
             .take(88)
             .ifBlank { if (message.role == MessageRole.USER) "User message" else "Agent response" }
     }
-    val canCollapse = !loading && !message.parts.isEmptyUIMessage() && (message.role == MessageRole.ASSISTANT || previewSnippet.length > 60)
+    val canCollapse = !isClearScreen && !loading && !message.parts.isEmptyUIMessage() && (message.role == MessageRole.ASSISTANT || previewSnippet.length > 60)
 
     Column(
         modifier = modifier
@@ -221,7 +221,7 @@ fun ChatMessage(
             }
         }
 
-        if (isCollapsed) {
+        if (isCollapsed && !isClearScreen) {
             Surface(
                 onClick = { isCollapsed = false },
                 shape = RoundedCornerShape(14.dp),
@@ -445,7 +445,7 @@ private fun MessagePartsBlock(
                             { ThinkingStepsSummary(steps = visibleSteps, loading = loading) }
                         },
                         cardColors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = settings.displaySetting.bubbleOpacity),
+                            containerColor = Color(0xFF141416).copy(alpha = 0.88f),
                         ),
                     ) { step ->
                         when (step) {

@@ -91,6 +91,15 @@ private fun formatToolNameParts(rawName: String): Pair<String, String> {
         "search_web" -> "Web" to "Searched web"
         "session_search" -> "History" to "Searched chats"
         "todo_manage" -> "Tasks" to "Updated todos"
+        "obsidian_list_notes" -> "Obsidian" to "Listed notes"
+        "obsidian_read_note" -> "Obsidian" to "Read note"
+        "obsidian_write_note" -> "Obsidian" to "Wrote note"
+        "obsidian_move_note" -> "Obsidian" to "Moved note"
+        "obsidian_delete_note" -> "Obsidian" to "Deleted note"
+        "obsidian_search_vault" -> "Obsidian" to "Searched vault"
+        "obsidian_list_backlinks" -> "Obsidian" to "Listed backlinks"
+        "obsidian_daily_note" -> "Obsidian" to "Daily note"
+        "obsidian_list_tags" -> "Obsidian" to "Listed tags"
         else -> "Tool" to rawName.replace('_', ' ').replaceFirstChar { it.uppercase() }
     }
 }
@@ -189,28 +198,32 @@ fun KaizenToolRunTimelineRow(
     val summaryText = remember(steps) { buildRunSummaryText(steps) }
     var showSheet by remember { mutableStateOf(false) }
 
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .clickable { showSheet = true }
-            .padding(vertical = 6.dp, horizontal = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    Surface(
+        onClick = { showSheet = true },
+        shape = RoundedCornerShape(999.dp),
+        color = Color(0xFF141416).copy(alpha = 0.80f),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.09f)),
+        modifier = modifier,
     ) {
-        if (loading) {
-            DotLoading(size = 8.dp)
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (loading) {
+                DotLoading(size = 8.dp)
+            }
+            Text(
+                text = "$summaryText  ›",
+                style = MaterialTheme.typography.bodySmall,
+                color = Color(0xFFD1D1D6),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .shimmer(isLoading = loading),
+            )
         }
-        Text(
-            text = "$summaryText  ›",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .weight(1f, fill = false)
-                .shimmer(isLoading = loading),
-        )
     }
 
     if (showSheet) {

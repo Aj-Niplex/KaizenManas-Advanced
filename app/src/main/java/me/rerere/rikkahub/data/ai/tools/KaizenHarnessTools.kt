@@ -12,6 +12,7 @@ import me.rerere.mediagen.model.MediaGenerationStatus
 import me.rerere.mediagen.model.MediaKind
 import me.rerere.mediagen.provider.MediaGenerationManager
 import java.io.File
+import java.time.LocalDate
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
@@ -75,7 +76,9 @@ fun createKaizenHarnessTools(
     }
     add(buildListScheduledTasksTool(agentHub))
     add(buildRequestEscalationApprovalTool(currentAssistant, agentHub))
-    add(buildResolveEscalationApprovalTool(currentAssistant, agentHub))
+    if (currentAssistant.isPa || currentAssistant.isLead) {
+        add(buildResolveEscalationApprovalTool(currentAssistant, agentHub))
+    }
     add(buildListPendingEscalationsTool(currentAssistant, agentHub))
     if (currentAssistant.isPa || "obsidian-vault" in currentAssistant.enabledSkills) {
         add(buildObsidianListNotesTool(context))
@@ -85,6 +88,8 @@ fun createKaizenHarnessTools(
         add(buildObsidianMoveNoteTool(context, currentAssistant))
         add(buildObsidianSearchVaultTool(context))
         add(buildObsidianListBacklinksTool(context))
+        add(buildObsidianDailyNoteTool(context, currentAssistant))
+        add(buildObsidianListTagsTool(context))
     }
 }
 
@@ -747,6 +752,12 @@ private fun buildResolveEscalationApprovalTool(
         val note = obj["decision_note"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
         val existing = hub.escalations.value.firstOrNull { it.id == id }
             ?: error("Escalation '$id' not found.")
+        if (existing.status != "PENDING") {
+            error("Escalation '$id' is already finalized (${existing.status}) and cannot be modified.")
+        }
+        if (existing.approverUsername.equals("user", ignoreCase = true)) {
+            error("Escalation '$id' requires direct user approval and cannot be self-approved by @${currentAssistant.resolvedUsername()}.")
+        }
         if (!currentAssistant.isPa && !existing.approverUsername.equals(currentAssistant.resolvedUsername(), ignoreCase = true)) {
             error("Escalation '$id' is assigned to @${existing.approverUsername}; only @${existing.approverUsername} or @pa can resolve it.")
         }
@@ -1082,6 +1093,158 @@ private fun buildObsidianListBacklinksTool(context: Context): Tool = Tool(
             }
         val text = if (hits.isEmpty()) "No backlinks found for '$rawTarget' in Obsidian '$vault' vault." else hits.joinToString("\n")
         listOf(UIMessagePart.Text(text))
+    },
+)
+
+private fun buildObsidianDailyNoteTool(
+    context: Context,
+    currentAssistant: Assistant,
+): Tool = Tool(
+    name = "obsidian_daily_note",
+    description = "Official Obsidian Skill: read, create, or append to a Daily Note (`Daily/YYYY-MM-DD.md`) in 'user' or 'agent' vault with YAML frontmatter (`date`). Respects mount access mode (RO/ASK/RW).",
+    parameters = {
+        InputSchema.Obj(
+            properties = buildJsonObject {
+                put("vault", buildJsonObject { put("type", "string"); put("description", "'user' or 'agent'") })
+                put("date", buildJsonObject { put("type", "string"); put("description", "Optional ISO date YYYY-MM-DD (defaults to today)") })
+                put("append_content", buildJsonObject { put("type", "string"); put("description", "Optional Markdown content to append (omit to read existing daily note)") })
+                put("create_if_missing", buildJsonObject { put("type", "boolean"); put("description", "Create Daily/YYYY-MM-DD.md with YAML frontmatter if missing (default true when appending, false when reading)") })
+            },
+            required = listOf("vault"),
+        )
+    },
+    needsApproval = { args ->
+        val obj = args.jsonObject
+        val vault = obj["vault"]?.jsonPrimitive?.contentOrNull ?: "user"
+        val hasWrite = !obj["append_content"]?.jsonPrimitive?.contentOrNull.isNullOrBlank() ||
+            (obj["create_if_missing"]?.jsonPrimitive?.booleanOrNull == true)
+        hasWrite && resolveObsidianMountMode(currentAssistant, vault) == MountAccessMode.ASK
+    },
+    execute = { args ->
+        val obj = args.jsonObject
+        val vault = obj["vault"]?.jsonPrimitive?.contentOrNull ?: "user"
+        val rawDate = obj["date"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        val parsedDate = if (rawDate.isBlank()) {
+            LocalDate.now()
+        } else {
+            runCatching { LocalDate.parse(rawDate) }
+                .getOrElse { error("Invalid date '$rawDate'. Use ISO format YYYY-MM-DD.") }
+        }
+        val dateStr = parsedDate.toString()
+        val relPath = "Daily/$dateStr.md"
+        val appendContent = obj["append_content"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        val createIfMissing = obj["create_if_missing"]?.jsonPrimitive?.booleanOrNull ?: appendContent.isNotBlank()
+        val root = resolveObsidianVaultDir(context, vault)
+        val file = safeVaultFile(root, relPath)
+
+        if (appendContent.isBlank() && !createIfMissing) {
+            if (!file.exists()) {
+                return@Tool listOf(UIMessagePart.Text("Daily note '$relPath' does not exist yet in Obsidian '$vault' vault."))
+            }
+            return@Tool listOf(UIMessagePart.Text("# $relPath\n\n${file.readText()}"))
+        }
+
+        if (resolveObsidianMountMode(currentAssistant, vault) == MountAccessMode.RO) {
+            error("Obsidian '$vault' vault is mounted Read-Only (RO) for @${currentAssistant.resolvedUsername()}.")
+        }
+        file.parentFile?.mkdirs()
+        if (!file.exists()) {
+            val header = buildString {
+                appendLine("---")
+                appendLine("date: $dateStr")
+                appendLine("tags: [daily]")
+                appendLine("---")
+                appendLine()
+                appendLine("# $dateStr")
+            }
+            file.writeText(header)
+        }
+        if (appendContent.isNotBlank()) {
+            file.appendText("\n$appendContent\n")
+        }
+        listOf(UIMessagePart.Text("Updated Obsidian '$vault' daily note: $relPath (${file.length()} bytes)"))
+    },
+)
+
+private fun buildObsidianListTagsTool(context: Context): Tool = Tool(
+    name = "obsidian_list_tags",
+    description = "Official Obsidian Skill: scan all Markdown notes in 'user' or 'agent' vault and return all unique tags (from YAML frontmatter `tags` and inline `#tags` outside code blocks) sorted by frequency.",
+    parameters = {
+        InputSchema.Obj(
+            properties = buildJsonObject {
+                put("vault", buildJsonObject { put("type", "string"); put("description", "'user' or 'agent'") })
+                put("limit", buildJsonObject { put("type", "integer"); put("description", "Max tags to return (default 50)") })
+            },
+            required = listOf("vault"),
+        )
+    },
+    needsApproval = { false },
+    execute = { args ->
+        val obj = args.jsonObject
+        val vault = obj["vault"]?.jsonPrimitive?.contentOrNull ?: "user"
+        val limit = (obj["limit"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 50).coerceIn(1, 200)
+        val root = resolveObsidianVaultDir(context, vault)
+        val tagCounts = linkedMapOf<String, Int>()
+        val inlineTagRegex = Regex("""(?:^|[\s(\[])#([A-Za-z][A-Za-z0-9_/-]*)""")
+
+        fun recordTag(raw: String) {
+            val clean = raw.trim().removePrefix("#").trim('"', '\'', ',', ' ', '[', ']')
+            if (clean.isNotBlank()) {
+                val normalized = clean.lowercase()
+                tagCounts[normalized] = (tagCounts[normalized] ?: 0) + 1
+            }
+        }
+
+        root.walkTopDown()
+            .onEnter { dir -> dir == root || !dir.name.startsWith(".") }
+            .filter { it.isFile && it.name.endsWith(".md", ignoreCase = true) }
+            .forEach { file ->
+                val lines = runCatching { file.readLines() }.getOrDefault(emptyList())
+                var idx = 0
+                if (lines.firstOrNull()?.trim() == "---") {
+                    idx = 1
+                    var inTagsList = false
+                    while (idx < lines.size && lines[idx].trim() != "---") {
+                        val line = lines[idx]
+                        val trimmed = line.trim()
+                        if (trimmed.startsWith("tags:", ignoreCase = true)) {
+                            val rest = trimmed.substringAfter(":").trim()
+                            if (rest.isBlank()) {
+                                inTagsList = true
+                            } else {
+                                inTagsList = false
+                                rest.removePrefix("[").removeSuffix("]").split(",").forEach { recordTag(it) }
+                            }
+                        } else if (inTagsList && trimmed.startsWith("- ")) {
+                            recordTag(trimmed.removePrefix("- "))
+                        } else if (!line.startsWith(" ") && !line.startsWith("\t") && trimmed.isNotBlank()) {
+                            inTagsList = false
+                        }
+                        idx++
+                    }
+                    if (idx < lines.size) idx++
+                }
+                var inFence = false
+                while (idx < lines.size) {
+                    val line = lines[idx]
+                    if (line.trimStart().startsWith("```") || line.trimStart().startsWith("~~~")) {
+                        inFence = !inFence
+                    } else if (!inFence) {
+                        inlineTagRegex.findAll(line).forEach { m -> recordTag(m.groupValues[1]) }
+                    }
+                    idx++
+                }
+            }
+
+        if (tagCounts.isEmpty()) {
+            listOf(UIMessagePart.Text("No tags found in Obsidian '$vault' vault."))
+        } else {
+            val formatted = tagCounts.entries
+                .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+                .take(limit)
+                .joinToString("\n") { (tag, count) -> "- #$tag ($count)" }
+            listOf(UIMessagePart.Text("Tags in Obsidian '$vault' vault (${tagCounts.size} unique):\n$formatted"))
+        }
     },
 )
 
