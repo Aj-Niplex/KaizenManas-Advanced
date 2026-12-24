@@ -36,7 +36,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -588,10 +595,14 @@ private fun ChainOfThoughtScope.RequestSecretToolStep(
         }.getOrNull().orEmpty()
     }
     val envVarName = remember(alias) { normalizeEnvVarName(alias) }
-    val alreadyExists = remember(alias, isPending) { secretVault.hasSecret(alias) }
+    val vaultEntries by secretVault.entries.collectAsStateWithLifecycle()
+    val alreadyExists = remember(alias, vaultEntries) { vaultEntries.any { it.alias == alias } }
+    val scope = rememberCoroutineScope()
 
     var secretInput by remember(tool.toolCallId) { mutableStateOf("") }
     var showSecret by remember(tool.toolCallId) { mutableStateOf(false) }
+    var isSaving by remember(tool.toolCallId) { mutableStateOf(false) }
+    var saveError by remember(tool.toolCallId) { mutableStateOf<String?>(null) }
     var expanded by remember { mutableStateOf(style == ChainOfThoughtStyle.CARD || isPending) }
 
     ControlledChainOfThoughtStep(
@@ -645,10 +656,18 @@ private fun ChainOfThoughtScope.RequestSecretToolStep(
 
                     OutlinedTextField(
                         value = secretInput,
-                        onValueChange = { secretInput = it },
+                        onValueChange = {
+                            secretInput = it
+                            saveError = null
+                        },
+                        enabled = !isSaving,
                         label = { Text(if (alreadyExists) "New secret key" else "Secret API key") },
                         placeholder = { Text("Paste key for $alias") },
                         singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Password,
+                            autoCorrectEnabled = false,
+                        ),
                         visualTransformation = if (showSecret) {
                             VisualTransformation.None
                         } else {
@@ -667,11 +686,20 @@ private fun ChainOfThoughtScope.RequestSecretToolStep(
                         textStyle = MaterialTheme.typography.bodySmall,
                     )
 
+                    saveError?.let { err ->
+                        Text(
+                            text = err,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                     ) {
                         TextButton(
+                            enabled = !isSaving,
                             onClick = {
                                 val cancelledPayload = buildJsonObject {
                                     put("status", JsonPrimitive("cancelled"))
@@ -683,28 +711,44 @@ private fun ChainOfThoughtScope.RequestSecretToolStep(
                             Text("Cancel")
                         }
                         FilledTonalButton(
-                            enabled = secretInput.isNotBlank(),
+                            enabled = !isSaving && secretInput.isNotBlank(),
                             onClick = {
-                                val saved = secretVault.saveSecret(
-                                    alias = alias,
-                                    secretValue = secretInput,
-                                    label = label,
-                                    note = reason,
-                                )
-                                secretInput = ""
-                                val safePayload = buildJsonObject {
-                                    put("status", JsonPrimitive("saved"))
-                                    put("alias", JsonPrimitive(saved.alias))
-                                    put("envVar", JsonPrimitive("\$${saved.envVarName}"))
-                                    put("placeholder", JsonPrimitive(saved.placeholder))
-                                    put(
-                                        "note",
-                                        JsonPrimitive(
-                                            "API key saved securely on device. It is automatically available as \$${saved.envVarName} and ${saved.placeholder} in workspace_shell."
-                                        )
-                                    )
+                                if (isSaving) return@FilledTonalButton
+                                isSaving = true
+                                saveError = null
+                                val valueToSave = secretInput
+                                scope.launch {
+                                    val result = withContext(Dispatchers.IO) {
+                                        runCatching {
+                                            secretVault.saveSecret(
+                                                alias = alias,
+                                                secretValue = valueToSave,
+                                                label = label,
+                                                note = reason,
+                                            )
+                                        }
+                                    }
+                                    isSaving = false
+                                    result.onSuccess { saved ->
+                                        secretInput = ""
+                                        saveError = null
+                                        val safePayload = buildJsonObject {
+                                            put("status", JsonPrimitive("saved"))
+                                            put("alias", JsonPrimitive(saved.alias))
+                                            put("envVar", JsonPrimitive("\$${saved.envVarName}"))
+                                            put("placeholder", JsonPrimitive(saved.placeholder))
+                                            put(
+                                                "note",
+                                                JsonPrimitive(
+                                                    "API key saved securely on device. It is automatically available as \$${saved.envVarName} and ${saved.placeholder} in workspace_shell."
+                                                )
+                                            )
+                                        }
+                                        onToolAnswer(tool.toolCallId, safePayload.toString())
+                                    }.onFailure { err ->
+                                        saveError = "Failed to save key: ${err.message ?: "storage error"}"
+                                    }
                                 }
-                                onToolAnswer(tool.toolCallId, safePayload.toString())
                             },
                         ) {
                             Icon(
