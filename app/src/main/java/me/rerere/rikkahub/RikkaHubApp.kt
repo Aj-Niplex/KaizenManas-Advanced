@@ -82,47 +82,39 @@ class RikkaHubApp : Application() {
             workManagerFactory()
             modules(appModule, viewModelModule, dataSourceModule, repositoryModule)
         }
-        this.createNotificationChannel()
-
         // set cursor window size to 32MB
         DatabaseUtil.setCursorWindowSize(32 * 1024 * 1024)
 
         // install crash handler
         CrashHandler.install(this)
 
-        // delete temp files
-        deleteTempFiles()
+        // Register process lifecycle observer immediately, defer heavy IO/network work until after first frame
+        ProcessLifecycleOwner.get().lifecycle.addObserver(
+            LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_STOP) {
+                    get<AppScope>().launch(Dispatchers.IO) {
+                        runCatching { get<MemoryConsolidationScheduler>().onAppHidden() }
+                    }
+                }
+            }
+        )
 
-        // cleanup stale tool output files
-        cleanupToolOutputs()
-
-        // cleanup workspace temp dirs (proot + rootfs /tmp)
-        cleanupWorkspaceTempDirs()
-
-        // check workspace integrity (mark workspaces with missing files as broken after backup restore)
-        checkWorkspaceIntegrity()
-
-        // sync upload files to DB
-        syncManagedFiles()
-
-        // 清理回不去的新会话留下的输入草稿
-        pruneChatDrafts()
-
-        // Extract builtin skills from assets after install/update
-        extractBuiltinSkills()
-
-        // Load models.dev data for model capability matching, then refresh it in background
-        updateModelsDev()
-
-        // Start WebServer if enabled in settings
-        startWebServerIfEnabled()
-
-        // Resume media generations interrupted by the last process death
-        resumeMediaCreations()
-        resumeMemoryConsolidation()
-
-        // Increment launch count
-        incrementLaunchCount()
+        get<AppScope>().launch(Dispatchers.IO) {
+            runCatching { createNotificationChannel() }
+            delay(1200)
+            deleteTempFiles()
+            cleanupToolOutputs()
+            cleanupWorkspaceTempDirs()
+            checkWorkspaceIntegrity()
+            syncManagedFiles()
+            pruneChatDrafts()
+            extractBuiltinSkills()
+            updateModelsDev()
+            startWebServerIfEnabled()
+            resumeMediaCreations()
+            resumeMemoryConsolidation()
+            incrementLaunchCount()
+        }
 
         // Composer.setDiagnosticStackTraceMode(ComposeStackTraceMode.Auto)
     }
@@ -138,12 +130,6 @@ class RikkaHubApp : Application() {
     }
 
     private fun resumeMemoryConsolidation() {
-        // 应用被切走后进程随时可能被冻结，等不到空闲计时结束，这时直接开始整理
-        ProcessLifecycleOwner.get().lifecycle.addObserver(
-            LifecycleEventObserver { _, event ->
-                if (event == Lifecycle.Event.ON_STOP) get<MemoryConsolidationScheduler>().onAppHidden()
-            }
-        )
         get<AppScope>().launch(Dispatchers.IO) {
             runCatching {
                 get<MemoryConsolidationScheduler>().resumePending()

@@ -26,7 +26,7 @@ import me.rerere.rikkahub.data.datastore.Settings
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
-private const val API_URL = "https://updates.rikka-ai.com/"
+private const val API_URL = "" // Decoupled from RikkaHub updates server
 
 class UpdateChecker(
     private val client: OkHttpClient,
@@ -55,33 +55,9 @@ class UpdateChecker(
         }
 
     private fun checkUpdate(): Flow<UiState<UpdateInfo>> = flow {
+        // Standalone KaizenManas distribution uses GitHub Releases / Obtainium
         emit(UiState.Loading)
-        emit(
-            UiState.Success(
-                data = try {
-                    val response = client.newCall(
-                        Request.Builder()
-                            .url(API_URL)
-                            .get()
-                            .addHeader(
-                                "User-Agent",
-                                "RikkaHub ${BuildConfig.VERSION_NAME} #${BuildConfig.VERSION_CODE}"
-                            )
-                            .build()
-                    ).await()
-                    if (response.isSuccessful) {
-                        json.decodeFromString<UpdateInfo>(response.body.string())
-                    } else {
-                        throw Exception("Failed to fetch update info")
-                    }
-                } catch (e: Exception) {
-                    throw Exception("Failed to fetch update info", e)
-                }
-            )
-        )
-    }.catch {
-        emit(UiState.Error(it))
-    }.flowOn(Dispatchers.IO)
+    }
 
     fun downloadUpdate(context: Context, download: UpdateDownload) {
         runCatching {

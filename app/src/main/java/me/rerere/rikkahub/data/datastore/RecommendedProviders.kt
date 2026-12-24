@@ -47,7 +47,7 @@ val RECOMMENDED_PROVIDERS: List<ProviderSetting> = listOf(
                 DescriptionLink(
                     prefix = "官网：",
                     text = "https://naapi.cc",
-                    url = "https://naapi.cc/register?aff=rikkahub"
+                    url = "https://naapi.cc/register"
                 ),
                 DescriptionLink(
                     prefix = "充值：",

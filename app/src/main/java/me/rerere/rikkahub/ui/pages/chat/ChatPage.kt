@@ -38,6 +38,7 @@ import androidx.compose.material3.adaptive.currentWindowDpSize
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -133,6 +134,19 @@ fun ChatPage(id: Uuid, text: String?, files: List<Uri>, nodeId: Uuid? = null, as
     val imMode = navController.isImMode
     LaunchedEffect(selectedFolderId, imMode) {
         vm.updateDraftFolder(if (imMode) null else selectedFolderId)
+    }
+
+    val chatLifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(chatLifecycleOwner, vm) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
+                vm.flushDraftNow()
+            }
+        }
+        chatLifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            chatLifecycleOwner.lifecycle.removeObserver(observer)
+        }
     }
 
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
@@ -409,7 +423,9 @@ private fun ChatPageContent(
                         else -> decoded.lastOrNull()?.prompt
                     }
                 }
-                ChatInput(
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    KaizenAgentActivityStrip(conversationId = conversation.id.toString())
+                    ChatInput(
                     onStartVoiceMode = onStartVoiceMode,
                     voiceState = voiceState,
                     onStopVoiceMode = vm.voiceSession::stop,
@@ -465,6 +481,7 @@ private fun ChatPageContent(
                         showFilesSheet = true
                     },
                 )
+                }
             },
             containerColor = Color.Transparent,
         ) { innerPadding ->

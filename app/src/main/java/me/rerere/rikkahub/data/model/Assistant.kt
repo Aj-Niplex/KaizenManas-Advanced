@@ -52,7 +52,46 @@ data class Assistant(
     val enableTimeReminder: Boolean = false, // 时间间隔提醒注入
     val timeReminderIntervalMinutes: Int = 60, // 时间提醒间隔（分钟，至少 1 分钟）
     val allowConversationSystemPrompt: Boolean = false, // 允许对话单独重写 system prompt
+    val isLead: Boolean = false,
+    val isPinned: Boolean = false,
+    val automationGoal: String = "",
+    val isolatedVenvEnabled: Boolean = true,
+    val shellGuardEnabled: Boolean = true,
+    val secretPolicies: Map<String, SecretAccessPolicy> = emptyMap(),
+    val workspaceMounts: List<AgentWorkspaceMount> = defaultAgentMounts(),
 )
+
+@Serializable
+enum class SecretAccessPolicy {
+    ALLOWED,
+    ASK_EACH_TIME,
+    BLOCKED,
+}
+
+@Serializable
+enum class MountAccessMode {
+    RO,
+    ASK,
+    RW,
+}
+
+@Serializable
+data class AgentWorkspaceMount(
+    val mountPath: String,
+    val label: String,
+    val mode: MountAccessMode = MountAccessMode.RO,
+)
+
+fun defaultAgentMounts(): List<AgentWorkspaceMount> = listOf(
+    AgentWorkspaceMount(mountPath = "/workspace", label = "Code Workspace", mode = MountAccessMode.RW),
+    AgentWorkspaceMount(mountPath = "/obsidian/user", label = "User Obsidian Vault", mode = MountAccessMode.RO),
+    AgentWorkspaceMount(mountPath = "/obsidian/agent", label = "Agent Obsidian Notes", mode = MountAccessMode.RW),
+)
+
+fun Assistant.agentVenvSlug(): String {
+    val raw = name.trim().lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-')
+    return raw.ifBlank { "agent-${id.toString().take(8)}" }.take(32)
+}
 
 @Serializable
 data class QuickMessage(

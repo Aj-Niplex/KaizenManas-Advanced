@@ -77,6 +77,7 @@ fun SettingSecretsPage() {
     var deletingAlias by rememberSaveable { mutableStateOf<String?>(null) }
     var isSaving by remember { mutableStateOf(false) }
     var dialogError by remember { mutableStateOf<String?>(null) }
+    var revealedSecrets by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
 
     val editingTarget = remember(editingAlias, entries) { entries.firstOrNull { it.alias == editingAlias } }
     val deletingTarget = remember(deletingAlias, entries) { entries.firstOrNull { it.alias == deletingAlias } }
@@ -174,17 +175,49 @@ fun SettingSecretsPage() {
                                     Text(entry.label.ifBlank { entry.alias })
                                 },
                                 supportingContent = {
-                                    Text(
-                                        text = "\$${entry.envVarName} · ${entry.placeholder}",
-                                        fontFamily = FontFamily.Monospace,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
+                                    val revealed = revealedSecrets[entry.alias]
+                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(
+                                            text = "\$${entry.envVarName} · ${entry.placeholder}",
+                                            fontFamily = FontFamily.Monospace,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        if (revealed != null) {
+                                            Text(
+                                                text = revealed,
+                                                fontFamily = FontFamily.Monospace,
+                                                color = MaterialTheme.colorScheme.primary,
+                                            )
+                                        }
+                                    }
                                 },
                                 trailingContent = {
+                                    val isRevealed = revealedSecrets.containsKey(entry.alias)
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         IconButton(onClick = {
-                                            context.writeClipboardText(entry.placeholder)
-                                            toaster.show("Copied ${entry.placeholder}")
+                                            if (isRevealed) {
+                                                revealedSecrets = revealedSecrets - entry.alias
+                                            } else {
+                                                scope.launch {
+                                                    val value = withContext(Dispatchers.IO) {
+                                                        secretVault.getDecryptedValue(entry.alias)
+                                                    }
+                                                    if (value != null) {
+                                                        revealedSecrets = revealedSecrets + (entry.alias to value)
+                                                    }
+                                                }
+                                            }
+                                        }) {
+                                            Icon(
+                                                imageVector = if (isRevealed) HugeIcons.ViewOff else HugeIcons.View,
+                                                contentDescription = if (isRevealed) "Hide key" else "Reveal key",
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
+                                        IconButton(onClick = {
+                                            val toCopy = revealedSecrets[entry.alias] ?: entry.placeholder
+                                            context.writeClipboardText(toCopy)
+                                            toaster.show(if (isRevealed) "Copied secret value" else "Copied ${entry.placeholder}")
                                         }) {
                                             Icon(
                                                 imageVector = HugeIcons.Copy01,

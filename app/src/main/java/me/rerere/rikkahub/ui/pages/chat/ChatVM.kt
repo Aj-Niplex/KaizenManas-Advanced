@@ -14,7 +14,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.google.firebase.analytics.FirebaseAnalytics
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -75,7 +74,6 @@ class ChatVM(
     private val settingsStore: SettingsStore,
     private val chatService: ChatService,
     val updateChecker: UpdateChecker,
-    private val analytics: FirebaseAnalytics,
     private val filesManager: FilesManager,
     private val favoriteRepository: FavoriteRepository,
     private val backgroundShellManager: BackgroundShellManager,
@@ -205,11 +203,21 @@ class ChatVM(
     }
 
     // viewModelScope 已经取消，防抖中还没写盘的改动放到 appScope 里写
+    fun flushDraftNow() {
+        if (!draftRestored.isCompleted) return
+        val draft = inputState.toDraft()
+        if (draft.text.isNotBlank() || draft.parts.isNotEmpty()) {
+            appScope.launch {
+                saveDraft(draft)
+            }
+        }
+    }
+
     private fun flushDraft() {
         if (!draftRestored.isCompleted) return
         val draft = inputState.toDraft()
-        // 没落库的新会话只有“启动时打开上次的会话”才回得去；IM 模式启动进首页，列表里也没有它
         val reachable = chatService.isConversationPersisted(_conversationId) ||
+            draft.text.isNotBlank() || draft.parts.isNotEmpty() ||
             (
                 !context.readBooleanPreference(IM_MODE_PREFERENCE, false) &&
                     !context.readBooleanPreference("create_new_conversation_on_start", true) &&
@@ -219,7 +227,6 @@ class ChatVM(
             if (reachable) {
                 saveDraft(draft)
             } else {
-                // 没落库的新会话离开后就找不回来了，草稿和它的附件一起清掉
                 draftStore.discard(_conversationId, draft)
             }
         }
@@ -344,14 +351,12 @@ class ChatVM(
      */
     fun handleMessageSend(content: List<UIMessagePart>,answer: Boolean = true) {
         if (content.isEmptyInputMessage()) return
-        analytics.logEvent("ai_send_message", null)
 
         chatService.sendMessage(_conversationId, content, answer)
     }
 
     fun handleMessageEdit(parts: List<UIMessagePart>, messageId: Uuid) {
         if (parts.isEmptyInputMessage()) return
-        analytics.logEvent("ai_edit_message", null)
 
         viewModelScope.launch {
             chatService.editMessage(_conversationId, messageId, parts)
@@ -389,7 +394,6 @@ class ChatVM(
     }
 
     fun regenerateAtMessage(message: UIMessage) {
-        analytics.logEvent("ai_regenerate_at_message", null)
         chatService.regenerateAtMessage(_conversationId, message.id)
     }
 
@@ -398,7 +402,6 @@ class ChatVM(
         approved: Boolean,
         reason: String = ""
     ) {
-        analytics.logEvent("ai_tool_approval", null)
         chatService.handleToolApproval(_conversationId, toolCallId, approved, reason)
     }
 
@@ -406,7 +409,6 @@ class ChatVM(
         toolCallId: String,
         answer: String,
     ) {
-        analytics.logEvent("ai_tool_answer", null)
         chatService.handleToolApproval(_conversationId, toolCallId, approved = true, answer = answer)
     }
 

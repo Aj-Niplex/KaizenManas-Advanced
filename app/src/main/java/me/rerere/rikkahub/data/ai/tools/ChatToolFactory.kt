@@ -11,7 +11,10 @@ import me.rerere.ai.ui.UIMessagePart
 import me.rerere.rikkahub.data.ai.mcp.McpManager
 import me.rerere.rikkahub.data.ai.tools.local.LocalToolOption
 import me.rerere.rikkahub.data.ai.tools.local.LocalTools
+import me.rerere.mediagen.provider.MediaGenerationManager
+import me.rerere.rikkahub.data.agent.KaizenAgentHub
 import me.rerere.rikkahub.data.datastore.Settings
+import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.data.files.FileFolders
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.repository.ConversationRepository
@@ -50,6 +53,9 @@ class ChatToolFactory(
     private val workspaceRepository: WorkspaceRepository,
     private val backgroundShellManager: BackgroundShellManager,
     private val secretVault: SecretVault,
+    private val settingsStore: SettingsStore,
+    private val agentHub: KaizenAgentHub,
+    private val mediaGenerationManager: MediaGenerationManager,
 ) {
     suspend fun createTools(
         settings: Settings,
@@ -59,7 +65,7 @@ class ChatToolFactory(
         workspaceCwd: String? = null,
     ): List<Tool> {
         val workspaceTools =
-            createWorkspaceToolsIfReady(assistant.workspaceId?.toString(), workspaceCwd, conversationId)
+            createWorkspaceToolsIfReady(assistant.workspaceId?.toString(), workspaceCwd, conversationId, assistant)
         val tools = buildList {
             if (assistant.enableMemory) {
                 val sharedMemoryId = MemoryRepository.GLOBAL_MEMORY_ID.takeUnless { assistant.useGlobalMemory }
@@ -72,6 +78,17 @@ class ChatToolFactory(
             if (LocalToolOption.SecretVault !in assistant.localTools) {
                 addAll(localTools.getSecretVaultTools())
             }
+            addAll(
+                createKaizenHarnessTools(
+                    context = context,
+                    currentAssistant = assistant,
+                    conversationId = conversationId,
+                    settingsStore = settingsStore,
+                    agentHub = agentHub,
+                    conversationRepository = conversationRepository,
+                    mediaGenerationManager = mediaGenerationManager,
+                )
+            )
             if (assistant.enableRecentChatsReference) {
                 addAll(createConversationTools(conversationRepository, assistant.id))
             }
@@ -162,6 +179,7 @@ class ChatToolFactory(
         workspaceId: String?,
         cwd: String?,
         conversationId: Uuid,
+        assistant: Assistant,
     ): List<Tool> {
         if (workspaceId.isNullOrBlank()) return emptyList()
         val workspace = workspaceRepository.getById(workspaceId) ?: return emptyList()
@@ -172,6 +190,6 @@ class ChatToolFactory(
             )
             return emptyList()
         }
-        return createWorkspaceTools(workspaceId, workspaceRepository, cwd, conversationId, backgroundShellManager, secretVault)
+        return createWorkspaceTools(workspaceId, workspaceRepository, cwd, conversationId, backgroundShellManager, secretVault, assistant)
     }
 }

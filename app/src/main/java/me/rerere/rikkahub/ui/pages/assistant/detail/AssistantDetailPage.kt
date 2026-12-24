@@ -118,7 +118,14 @@ fun AssistantDetailPage(id: String) {
                     assistant = assistant,
                     name = name,
                     tags = tags.filter { it.id in assistant.tags },
-                    modifier = Modifier.padding(start = 8.dp, end = 8.dp, bottom = 16.dp)
+                    modifier = Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
+                )
+            }
+
+            item("kaizenPermissions") {
+                KaizenAgentProfilePermissions(
+                    assistant = assistant,
+                    onUpdateAssistant = vm::update,
                 )
             }
 

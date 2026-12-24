@@ -9,8 +9,6 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
-    alias(libs.plugins.google.services)
-    alias(libs.plugins.firebase.crashlytics)
     alias(libs.plugins.baselineprofile)
 }
 
@@ -23,11 +21,15 @@ android {
     }
 
     defaultConfig {
-        applicationId = "me.rerere.rikkahub"
+        val customAppId = (project.findProperty("KAIZEN_APP_ID") as? String)
+            ?.takeIf { it.isNotBlank() }
+            ?: System.getenv("KAIZEN_APP_ID")?.takeIf { it.isNotBlank() }
+            ?: "com.niplex.kaizenmanas"
+        applicationId = customAppId
         minSdk = 26
         targetSdk = 37
-        versionCode = 203
-        versionName = "3.4.1"
+        versionCode = 1
+        versionName = "1.0.0-alpha1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -220,11 +222,6 @@ dependencies {
     implementation(libs.androidx.navigation3.ui)
     implementation(libs.androidx.lifecycle.viewmodel.navigation3)
     implementation(libs.androidx.material3.adaptive.navigation3)
-
-    // Firebase
-    implementation(platform(libs.firebase.bom))
-    implementation(libs.firebase.analytics)
-    implementation(libs.firebase.crashlytics)
 
     // DataStore
     implementation(libs.androidx.datastore.preferences)

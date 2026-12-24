@@ -333,7 +333,7 @@ val DEFAULT_PROVIDERS = listOf(
                     append("钠API（naapi.cc）是 OpenAI 兼容的 LLM 网关，以优惠价格提供 OpenAI、Anthropic、Google 等 300+ 模型访问")
                     appendLine()
                     append("官网：")
-                    withLink(LinkAnnotation.Url("https://naapi.cc/register?aff=rikkahub")) {
+                    withLink(LinkAnnotation.Url("https://naapi.cc/register")) {
                         withStyle(SpanStyle(MaterialTheme.colorScheme.primary)) {
                             append("https://naapi.cc")
                         }

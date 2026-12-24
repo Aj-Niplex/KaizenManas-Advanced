@@ -119,7 +119,7 @@
 
         <data
           android:host="shortcut"
-          android:scheme="rikkahub" />
+          android:scheme="kaizenmanas" />
       </intent-filter>
     </activity>
     <service

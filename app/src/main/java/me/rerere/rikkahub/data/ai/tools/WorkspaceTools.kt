@@ -14,6 +14,8 @@ import me.rerere.ai.ui.DiffMetadata
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.ai.ui.toMetadata
 import me.rerere.rikkahub.data.files.FilesManager
+import me.rerere.rikkahub.data.model.Assistant
+import me.rerere.rikkahub.data.model.agentVenvSlug
 import me.rerere.rikkahub.data.repository.WorkspaceRepository
 import me.rerere.rikkahub.data.secret.SecretVault
 import me.rerere.rikkahub.service.BackgroundShellManager
@@ -50,6 +52,7 @@ suspend fun createWorkspaceTools(
     conversationId: Uuid? = null,
     backgroundShellManager: BackgroundShellManager? = null,
     secretVault: SecretVault? = null,
+    assistant: Assistant? = null,
 ): List<Tool> {
     if (workspaceId.isNullOrBlank()) return emptyList()
     val layout = workspaceRepository.layout(workspaceId) ?: return emptyList()
@@ -69,7 +72,7 @@ suspend fun createWorkspaceTools(
             add(createWriteFileTool(workspaceId, layout, ::needsApproval, workspaceRepository))
             add(createEditFileTool(workspaceId, layout, ::needsApproval, workspaceRepository))
         }
-        add(createShellTool(workspaceId, layout, ::needsApproval, workspaceRepository, shellCwd, background, secretVault))
+        add(createShellTool(workspaceId, layout, ::needsApproval, workspaceRepository, shellCwd, background, secretVault, assistant))
         if (background != null) {
             add(createShellOutputTool(background, secretVault))
             add(createShellKillTool(background))
@@ -238,6 +241,7 @@ private fun createShellTool(
     defaultCwd: String? = null,
     background: BackgroundShell? = null,
     secretVault: SecretVault? = null,
+    assistant: Assistant? = null,
 ) = Tool(
     name = "workspace_shell",
     description = buildString {
@@ -327,13 +331,31 @@ private fun createShellTool(
             required = listOf("command"),
         )
     },
-    needsApproval = { needsApproval("workspace_shell") },
+    needsApproval = { args ->
+        val rawCmd = runCatching { args.jsonObject.string("command").orEmpty() }.getOrDefault("")
+        val secretNeedsAsk = secretVault != null && assistant != null &&
+            secretVault.requiresApprovalForCommand(rawCmd, assistant.secretPolicies)
+        needsApproval("workspace_shell") || (assistant?.shellGuardEnabled == true && secretNeedsAsk)
+    },
     execute = {
         val params = it.jsonObject
         val rawCommand = params.string("command") ?: error("command is required")
         val saveSecretAlias = params.string("save_secret_alias")
         val saveSecretJsonKey = params.string("save_secret_json_key")
-        val command = secretVault?.prepareShellCommand(rawCommand) ?: rawCommand
+        val withVenv = if (assistant?.isolatedVenvEnabled == true) {
+            val slug = assistant.agentVenvSlug()
+            val venvDir = "/workspace/.venvs/$slug"
+            buildString {
+                append("export KAIZEN_AGENT_VENV='").append(venvDir).append("'; ")
+                append("if [ ! -d \"\$KAIZEN_AGENT_VENV\" ] && command -v python3 >/dev/null 2>&1; then ")
+                append("mkdir -p /workspace/.venvs && python3 -m venv \"\$KAIZEN_AGENT_VENV\" 2>/dev/null || true; fi; ")
+                append("[ -d \"\$KAIZEN_AGENT_VENV/bin\" ] && export PATH=\"\$KAIZEN_AGENT_VENV/bin:\$PATH\"; ")
+                append(rawCommand)
+            }
+        } else {
+            rawCommand
+        }
+        val command = secretVault?.prepareShellCommand(withVenv, assistant?.secretPolicies.orEmpty()) ?: withVenv
         val cwd = layout.relativeToWorkspace(params.string("cwd") ?: defaultCwd.orEmpty())
         val runInBackground = params.string("run_in_background")?.toBooleanStrictOrNull() ?: false
         if (runInBackground && (!saveSecretAlias.isNullOrBlank() || !saveSecretJsonKey.isNullOrBlank())) {

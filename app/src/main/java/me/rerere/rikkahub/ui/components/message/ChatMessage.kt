@@ -353,9 +353,16 @@ private fun MessagePartsBlock(
             is MessagePartBlock.ThinkingBlock -> {
                 if (block.steps.isNotEmpty()) {
                     val isReasoningOnlyBlock = block.steps.fastAll { it is ThinkingStep.ReasoningStep }
+                    val hasToolStep = block.steps.any { it is ThinkingStep.ToolStep || it is ThinkingStep.ServerToolStep }
                     // 等待审批的工具不能折叠起来，否则用户看不到审批按钮，这一轮会一直卡在等待审批
                     val firstPendingIndex = block.steps.indexOfFirst { it is ThinkingStep.ToolStep && it.tool.isPending }
                     val pendingStepCount = if (firstPendingIndex == -1) 0 else block.steps.size - firstPendingIndex
+                    if (hasToolStep && pendingStepCount == 0) {
+                        KaizenToolRunTimelineRow(
+                            steps = block.steps,
+                            loading = loading && block.steps.any { it is ThinkingStep.ToolStep && !it.tool.isExecuted },
+                        )
+                    } else {
                     val chainOfThoughtStyle = settings.displaySetting.chainOfThoughtStyle
                     // 只有一个步骤时摘要和步骤本身说的是同一件事，直接显示步骤，省得点两次
                     val isSingleStep = block.steps.size == 1
@@ -411,6 +418,7 @@ private fun MessagePartsBlock(
 
                             is ThinkingStep.NoticeStep -> ChatMessageNoticeStep(notice = step.notice)
                         }
+                    }
                     }
                 }
             }

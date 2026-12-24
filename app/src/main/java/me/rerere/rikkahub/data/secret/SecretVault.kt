@@ -17,6 +17,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import me.rerere.ai.ui.UIMessagePart
+import me.rerere.rikkahub.data.model.SecretAccessPolicy
 import me.rerere.rikkahub.utils.JsonInstant
 import java.io.File
 import java.io.IOException
@@ -216,13 +217,42 @@ class SecretVault(
      * 2. Exporting all saved Vault keys as in-memory environment variables (`$ALIAS`)
      *    for the duration of this command only (nothing is written to disk).
      */
-    fun prepareShellCommand(rawCommand: String): String {
+    fun findReferencedAliases(rawCommand: String): Set<String> {
+        val snapshot = synchronized(lock) { records.values.toList() }
+        if (snapshot.isEmpty()) return emptySet()
+        val found = LinkedHashSet<String>()
+        PLACEHOLDER_REGEX.findAll(rawCommand).forEach { m ->
+            found.add(normalizeSecretAlias(m.groupValues[1]))
+        }
+        snapshot.forEach { record ->
+            val envName = record.metadata.envVarName
+            if (ENV_VAR_REGEX.matches(envName) && rawCommand.contains(envName)) {
+                found.add(record.metadata.alias)
+            }
+        }
+        return found
+    }
+
+    fun requiresApprovalForCommand(
+        rawCommand: String,
+        secretPolicies: Map<String, SecretAccessPolicy>,
+    ): Boolean {
+        val refs = findReferencedAliases(rawCommand)
+        if (refs.isEmpty()) return false
+        return refs.any { alias ->
+            val policy = secretPolicies[alias] ?: SecretAccessPolicy.ASK_EACH_TIME
+            policy == SecretAccessPolicy.ASK_EACH_TIME
+        }
+    }
+
+    fun prepareShellCommand(
+        rawCommand: String,
+        secretPolicies: Map<String, SecretAccessPolicy> = emptyMap(),
+    ): String {
         val snapshot = synchronized(lock) { records.values.toList() }
         if (snapshot.isEmpty()) return rawCommand
 
         val referencedAliases = LinkedHashSet<String>()
-        // Replace {{secret:ALIAS}} placeholders with safe shell ${ENV_VAR} references
-        // instead of interpolating raw unescaped secret values into the command string.
         val rewritten = PLACEHOLDER_REGEX.replace(rawCommand) { match ->
             val alias = normalizeSecretAlias(match.groupValues[1])
             val rec = snapshot.firstOrNull { it.metadata.alias == alias }
@@ -234,6 +264,7 @@ class SecretVault(
             }
         }
 
+        val blocked = mutableListOf<String>()
         val exports = buildString {
             snapshot.forEach { record ->
                 val envName = record.metadata.envVarName
@@ -241,6 +272,11 @@ class SecretVault(
                 val isReferenced = record.metadata.alias in referencedAliases ||
                     rewritten.contains(envName)
                 if (!isReferenced) return@forEach
+                val policy = secretPolicies[record.metadata.alias] ?: SecretAccessPolicy.ALLOWED
+                if (policy == SecretAccessPolicy.BLOCKED) {
+                    blocked.add(record.metadata.alias)
+                    return@forEach
+                }
                 val value = runCatching {
                     decrypt(record.ivBase64, record.cipherTextBase64)
                 }.getOrNull() ?: return@forEach
@@ -250,6 +286,9 @@ class SecretVault(
                 append(shellSingleQuote(value))
                 append("; ")
             }
+        }
+        if (blocked.isNotEmpty()) {
+            throw SecurityException("Terminal access blocked by this agent's Profile Settings for secret(s): ${blocked.joinToString(", ")}")
         }
         return if (exports.isEmpty()) rewritten else "$exports$rewritten"
     }

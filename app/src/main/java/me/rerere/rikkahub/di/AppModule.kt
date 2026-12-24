@@ -1,11 +1,9 @@
 package me.rerere.rikkahub.di
 
-import com.google.firebase.Firebase
-import com.google.firebase.analytics.analytics
-import com.google.firebase.crashlytics.crashlytics
 import kotlinx.serialization.json.Json
 import me.rerere.rikkahub.AppScope
 import me.rerere.rikkahub.data.ai.ChatRequestFactory
+import me.rerere.rikkahub.data.agent.KaizenAgentHub
 import me.rerere.rikkahub.data.ai.tools.ChatToolFactory
 import me.rerere.rikkahub.data.ai.tools.local.LocalTools
 import me.rerere.rikkahub.data.event.AppEventBus
@@ -61,14 +59,6 @@ val appModule = module {
     }
 
     single {
-        Firebase.crashlytics
-    }
-
-    single {
-        Firebase.analytics
-    }
-
-    single {
         SoundEffectPlayer(get())
     }
 
@@ -108,6 +98,10 @@ val appModule = module {
     }
 
     single {
+        KaizenAgentHub(context = get())
+    }
+
+    single {
         ChatToolFactory(
             context = get(),
             memoryRepository = get(),
@@ -118,6 +112,9 @@ val appModule = module {
             workspaceRepository = get(),
             backgroundShellManager = get(),
             secretVault = get(),
+            settingsStore = get(),
+            agentHub = get(),
+            mediaGenerationManager = get(),
         )
     }
 
