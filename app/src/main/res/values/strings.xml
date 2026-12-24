@@ -640,7 +640,7 @@
   <string name="setting_asr_configure_step_itn">Enable ITN</string>
   <string name="setting_asr_configure_step_itn_desc">Inverse Text Normalization: convert spoken numbers to digits (e.g. 三百 → 300)</string>
   <string name="setting_asr_configure_step_timestamp">Enable Timestamps</string>
-  <string name="setting_asr_configure_step_timestamp_desc">Return word-level timestamps in delta events. Disabled by default to save tokens (rikkahub does not consume them yet)</string>
+  <string name="setting_asr_configure_step_timestamp_desc">Return word-level timestamps in delta events. Disabled by default to save tokens (KaizenManas does not consume them yet)</string>
   <string name="setting_asr_configure_step_hotwords">Hotwords</string>
   <string name="setting_asr_configure_step_hotwords_desc">Comma-separated list of hotwords to boost recognition accuracy for proper nouns / domain terms</string>
   <string name="setting_asr_page_add_provider">Add ASR Provider</string>
@@ -872,7 +872,7 @@
   <string name="setting_page_search_title">Search Service</string>
   <string name="setting_page_share">Share</string>
   <string name="setting_page_share_desc">Share this app with friends</string>
-  <string name="setting_page_share_text">RikkaHub - Open Source Android AI Assistant\n\nWebsite: https://rikka-ai.com/</string>
+  <string name="setting_page_share_text">KaizenManas - Autonomous Multi-Agent Android OS\n\nGitHub: https://github.com/Aj-Niplex/KaizenManas-Advanced</string>
   <string name="setting_page_sponsor_alert_confirm">Donate</string>
   <string name="setting_page_sponsor_alert_desc">You have launched the app over 100 times! If you enjoy using it, please consider supporting the developer.</string>
   <string name="setting_page_sponsor_alert_dismiss">Not Now</string>
@@ -901,7 +901,7 @@
   <string name="setting_page_web_server">Web Server</string>
   <string name="setting_page_web_server_address_note">Address Notes</string>
   <string name="setting_page_web_server_address_note_desc">LAN Address: Uses device WiFi IP, accessible to other devices on the same network. Unavailable on mobile data.\nLocal Address: Uses localhost, accessible on this device only.\nmDNS Address: Uses .local hostname, accessible by name from other devices on the same network without knowing the IP.</string>
-  <string name="setting_page_web_server_desc">Allow you access RikkaHub via Web</string>
+  <string name="setting_page_web_server_desc">Allow you to access KaizenManas via Web</string>
   <string name="setting_page_web_server_error">Error</string>
   <string name="setting_page_web_server_jwt_enable">Enable authentication</string>
   <string name="setting_page_web_server_jwt_enable_desc">Require password verification when accessing the web interface</string>
@@ -1892,7 +1892,7 @@
   <string name="quick_start_page_ready_title">All set</string>
   <string name="quick_start_page_ready_desc">You can start chatting now. The optional features below can be set up any time.</string>
   <string name="quick_start_page_setup_title">Set up in a few minutes</string>
-  <string name="quick_start_page_setup_desc">RikkaHub doesn\'t provide models itself, so you need to connect a model provider. Finish the two required steps below to start chatting.</string>
+  <string name="quick_start_page_setup_desc">KaizenManas doesn\'t provide models itself, so you need to connect a model provider. Finish the two required steps below to start chatting.</string>
   <string name="quick_start_page_start_chat">Start chatting</string>
   <string name="quick_start_page_required_steps">Required steps</string>
   <string name="quick_start_page_provider_title">Set up a provider</string>
@@ -1914,12 +1914,12 @@
   <string name="quick_start_page_not_selected">Not selected</string>
   <string name="quick_start_page_unnamed">Unnamed</string>
   <string name="quick_start_page_deepseek_title">Move from DeepSeek</string>
-  <string name="quick_start_page_deepseek_desc">Import your chat history from the DeepSeek website or app into RikkaHub, then connect the DeepSeek API to keep chatting.</string>
+  <string name="quick_start_page_deepseek_desc">Import your chat history from the DeepSeek website or app into KaizenManas, then connect the DeepSeek API to keep chatting.</string>
   <string name="quick_start_page_deepseek_migrate_chats">Migrate chat history</string>
   <string name="quick_start_page_deepseek_export_title">Export data from DeepSeek</string>
   <string name="quick_start_page_deepseek_export_desc">Open the DeepSeek website in a browser and sign in, go to Settings → Data management, choose to export all chats, and save the downloaded ZIP file. No need to unzip it.</string>
   <string name="quick_start_page_deepseek_open_web">Open DeepSeek website</string>
-  <string name="quick_start_page_deepseek_import_title">Import into RikkaHub</string>
+  <string name="quick_start_page_deepseek_import_title">Import into KaizenManas</string>
   <string name="quick_start_page_deepseek_import_desc">Choose the ZIP from the previous step. For each chat, the currently shown branch is imported, including reasoning and attachments, into the current assistant \"%1$s\". Chats that were already imported are skipped, so importing again is safe.</string>
   <string name="quick_start_page_deepseek_importing">Importing…</string>
   <string name="quick_start_page_deepseek_import_another">Import another ZIP</string>

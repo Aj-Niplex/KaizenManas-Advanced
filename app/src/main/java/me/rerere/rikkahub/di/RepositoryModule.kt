@@ -83,6 +83,16 @@ val repositoryModule = module {
                     source = File(context.filesDir, FileFolders.UPLOAD).apply { mkdirs() },
                     target = "/upload",
                 ),
+                WorkspaceBindMount(
+                    source = File(context.filesDir, "obsidian_vaults/user").apply { mkdirs() },
+                    target = "/obsidian/user",
+                    writable = false,
+                ),
+                WorkspaceBindMount(
+                    source = File(context.filesDir, "obsidian_vaults/agent").apply { mkdirs() },
+                    target = "/obsidian/agent",
+                    writable = true,
+                ),
             ),
         )
     }

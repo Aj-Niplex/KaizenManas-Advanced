@@ -360,9 +360,9 @@ fun SettingPage(vm: SettingVM = koinViewModel()) {
                     item(
                         onClick = {
                             val docUrl = if (java.util.Locale.getDefault().language == "zh") {
-                                "https://docs.rikka-ai.com/zh/introduction"
+                                "https://github.com/Aj-Niplex/KaizenManas-Advanced#readme"
                             } else {
-                                "https://docs.rikka-ai.com/introduction"
+                                "https://github.com/Aj-Niplex/KaizenManas-Advanced#readme"
                             }
                             context.openUrl(docUrl)
                         },
@@ -469,9 +469,9 @@ private data class QQGroup(
 )
 
 private val QQ_GROUPS = listOf(
-    QQGroup("RikkaHub 一群", "4POE46u9e_zoy1TkNfWdCvueR9CKFJdk"),
-    QQGroup("RikkaHub 二群", "Qsm0whzbPsm1UyNpR683ulLyMZ2Pqrw0"),
-    QQGroup("RikkaHub 三群", "Qc9oP-9tXioZeQEvEvI2_owWtBAIx3lS"),
+    QQGroup("KaizenManas Community", "4POE46u9e_zoy1TkNfWdCvueR9CKFJdk"),
+    QQGroup("KaizenManas Builders", "Qsm0whzbPsm1UyNpR683ulLyMZ2Pqrw0"),
+    QQGroup("KaizenManas Swarm", "Qc9oP-9tXioZeQEvEvI2_owWtBAIx3lS"),
     QQGroup("抖音一群", number = "569655479852", icon = HugeIcons.Tiktok),
 )
 

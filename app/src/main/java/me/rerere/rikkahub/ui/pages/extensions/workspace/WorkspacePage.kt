@@ -1,5 +1,6 @@
 package me.rerere.rikkahub.ui.pages.extensions.workspace
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -29,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.style.TextOverflow
@@ -52,6 +54,7 @@ import me.rerere.rikkahub.ui.components.ui.ItemAction
 import me.rerere.rikkahub.ui.components.ui.ItemActionMenu
 import me.rerere.rikkahub.ui.context.LocalNavController
 import me.rerere.rikkahub.ui.theme.CustomColors
+import me.rerere.rikkahub.ui.theme.LocalDarkMode
 import me.rerere.rikkahub.utils.plus
 import me.rerere.ui.components.RikkaConfirmDialog
 import org.koin.androidx.compose.koinViewModel
@@ -76,7 +79,13 @@ fun WorkspacePage(vm: WorkspaceVM = koinViewModel()) {
             )
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = { showTypeSheet = true }) {
+            val isDark = LocalDarkMode.current
+            FloatingActionButton(
+                onClick = { showTypeSheet = true },
+                shape = RoundedCornerShape(16.dp),
+                containerColor = if (isDark) Color(0xFF1E1E24) else MaterialTheme.colorScheme.primaryContainer,
+                contentColor = if (isDark) Color(0xFFF5F5F7) else MaterialTheme.colorScheme.onPrimaryContainer,
+            ) {
                 Icon(HugeIcons.Add01, contentDescription = null)
             }
         },
@@ -110,7 +119,12 @@ fun WorkspacePage(vm: WorkspaceVM = koinViewModel()) {
     }
 
     if (showTypeSheet) {
-        ModalBottomSheet(onDismissRequest = { showTypeSheet = false }) {
+        val isDark = LocalDarkMode.current
+        ModalBottomSheet(
+            onDismissRequest = { showTypeSheet = false },
+            containerColor = if (isDark) Color(0xFF101012) else MaterialTheme.colorScheme.surfaceContainerLow,
+            contentColor = if (isDark) Color(0xFFF5F5F7) else MaterialTheme.colorScheme.onSurface,
+        ) {
             CardGroup(
                 modifier = Modifier
                     .padding(horizontal = 16.dp)
@@ -189,11 +203,14 @@ private fun WorkspaceItem(
     onDelete: () -> Unit,
     onOpen: () -> Unit,
 ) {
+    val isDark = LocalDarkMode.current
     Surface(
         onClick = onOpen,
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
         color = CustomColors.listItemColors.containerColor,
+        contentColor = if (isDark) Color(0xFFF5F5F7) else MaterialTheme.colorScheme.onSurface,
+        border = if (isDark) BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)) else null,
     ) {
         Row(
             modifier = Modifier
@@ -255,8 +272,12 @@ private fun EditWorkspaceDialog(
     val trimmedName = name.trim()
     val isDuplicate = trimmedName.isNotEmpty() && trimmedName in existingNames
 
+    val isDark = LocalDarkMode.current
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = if (isDark) Color(0xFF141416) else MaterialTheme.colorScheme.surfaceContainerHigh,
+        titleContentColor = if (isDark) Color(0xFFF5F5F7) else MaterialTheme.colorScheme.onSurface,
+        textContentColor = if (isDark) Color(0xFFD1D1D6) else MaterialTheme.colorScheme.onSurfaceVariant,
         title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
