@@ -220,6 +220,28 @@ sealed class ASRProviderSetting {
             copy(id = id, name = name)
     }
 
+    /**
+     * Groq Whisper Speech-to-Text ([POST {baseUrl}/audio/transcriptions]).
+     * OpenAI-compatible multipart transcription API supporting `whisper-large-v3`
+     * and `whisper-large-v3-turbo`.
+     */
+    @Serializable
+    @SerialName("groq")
+    data class Groq(
+        override val id: Uuid = Uuid.random(),
+        override val name: String = "Groq Whisper STT",
+        val apiKey: String = "",
+        val baseUrl: String = "https://api.groq.com/openai/v1",
+        val model: String = "whisper-large-v3",
+        val language: String = "",
+        val prompt: String = "",
+        val sampleRate: Int = 16000,
+        val segmentDurationSec: Int = 30,
+    ) : ASRProviderSetting() {
+        override fun copyProvider(id: Uuid, name: String): ASRProviderSetting =
+            copy(id = id, name = name)
+    }
+
     companion object {
         val Types by lazy {
             listOf(
@@ -230,6 +252,7 @@ sealed class ASRProviderSetting {
                 Step::class,
                 DeepSeek::class,
                 XAI::class,
+                Groq::class,
             )
         }
     }

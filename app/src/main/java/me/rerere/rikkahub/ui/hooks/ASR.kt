@@ -21,6 +21,7 @@ import me.rerere.asr.providers.MiMoASRController
 import me.rerere.asr.providers.OpenAIRealtimeASRController
 import me.rerere.asr.providers.StepASRController
 import me.rerere.asr.providers.VolcengineASRController
+import me.rerere.asr.providers.GroqASRController
 import me.rerere.asr.providers.XAIASRController
 import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.data.datastore.getSelectedASRProvider
@@ -141,6 +142,11 @@ private class CustomAsrStateImpl(
             is ASRProviderSetting.XAI -> {
                 if (provider.apiKey.isBlank()) return null
                 XAIASRController(context, httpClient, provider)
+            }
+
+            is ASRProviderSetting.Groq -> {
+                if (provider.apiKey.isBlank()) return null
+                GroqASRController(context, httpClient, provider)
             }
         }
     }
