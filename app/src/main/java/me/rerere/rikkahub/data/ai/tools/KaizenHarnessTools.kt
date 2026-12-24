@@ -162,15 +162,27 @@ private fun buildCreateAgentTool(
     execute = { args ->
         val obj = args.jsonObject
         val currentSettings = settingsStore.settingsFlow.first()
-        val requestedDept = obj["department"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty().ifBlank { "General" }
-        val deptPrefix = requestedDept.replace(Regex("[^A-Za-z0-9]+"), "").ifBlank { "Swarm" }
         if (!currentAssistant.isPa && !currentAssistant.isLead) {
             error("Only PA (@pa) or a Head of Department can create subordinate agents.")
         }
+        val rawDept = obj["department"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        val requestedDept = if (!currentAssistant.isPa && currentAssistant.department.isNotBlank()) {
+            if (rawDept.isNotBlank() && !rawDept.equals(currentAssistant.department, ignoreCase = true)) {
+                error("Heads of Department can only create subordinates in their own department (${currentAssistant.department}).")
+            }
+            currentAssistant.department
+        } else {
+            rawDept.ifBlank { "General" }
+        }
+        val deptPrefix = requestedDept.replace(Regex("[^A-Za-z0-9]+"), "").ifBlank { "Swarm" }
         val existingNums = currentSettings.assistants
             .filter { !it.isPa && !it.isLead && it.department.equals(requestedDept, ignoreCase = true) }
             .mapNotNull { Regex("(\\d+)$").find(it.name)?.groupValues?.getOrNull(1)?.toIntOrNull() }
-        val nextIndex = (existingNums.maxOrNull() ?: 0) + 1
+        val existingHandles = currentSettings.assistants.map { it.resolvedUsername().lowercase() }.toSet()
+        var nextIndex = (existingNums.maxOrNull() ?: 0) + 1
+        while ("${deptPrefix.lowercase()}_sub_${nextIndex.toString().padStart(2, '0')}" in existingHandles) {
+            nextIndex++
+        }
         val autoName = "$deptPrefix-Sub-${nextIndex.toString().padStart(2, '0')}"
         val autoUsername = "${deptPrefix.lowercase()}_sub_${nextIndex.toString().padStart(2, '0')}"
         val matchingHod = currentSettings.assistants.firstOrNull { it.isLead && it.department.equals(requestedDept, ignoreCase = true) }
@@ -343,17 +355,27 @@ private fun buildConfigureAgentPermissionsTool(
                     a.name.equals(cleanQuery, ignoreCase = true) ||
                     a.resolvedUsername().equals(cleanQuery, ignoreCase = true)
                 if (!matches) return@map a
-                if (!currentAssistant.isPa && a.id == currentAssistant.id && rawAlias.isNotBlank()) {
-                    error("Only PA (@pa) can modify your own API key secret policies.")
+                if (!currentAssistant.isPa && !currentAssistant.isLead) {
+                    error("Only PA (@pa) or a Head of Department can configure agent permissions.")
+                }
+                if (!currentAssistant.isPa) {
+                    if (a.id == currentAssistant.id || a.isPa || a.isLead) {
+                        error("Only PA (@pa) can modify permissions for PA or Heads of Department.")
+                    }
+                    if (currentAssistant.department.isNotBlank() && !a.department.equals(currentAssistant.department, ignoreCase = true)) {
+                        error("Heads of Department can only configure Tier-3 subordinates in their own department (${currentAssistant.department}).")
+                    }
                 }
                 updatedName = a.name.ifBlank { a.id.toString() }
                 var next = a
                 if (rawAlias.isNotBlank() && rawPolicy.isNotBlank()) {
-                    val policy = runCatching { SecretAccessPolicy.valueOf(rawPolicy) }.getOrDefault(SecretAccessPolicy.ASK_EACH_TIME)
+                    val policy = SecretAccessPolicy.entries.firstOrNull { it.name == rawPolicy }
+                        ?: error("Invalid secret_policy '$rawPolicy'. Expected ALLOWED, ASK_EACH_TIME, or BLOCKED.")
                     next = next.copy(secretPolicies = next.secretPolicies + (normalizeSecretAlias(rawAlias) to policy))
                 }
                 if (mountPath.isNotBlank() && rawMountMode.isNotBlank()) {
-                    val mode = runCatching { MountAccessMode.valueOf(rawMountMode) }.getOrDefault(MountAccessMode.RO)
+                    val mode = MountAccessMode.entries.firstOrNull { it.name == rawMountMode }
+                        ?: error("Invalid mount_mode '$rawMountMode'. Expected RO, ASK, or RW.")
                     val existingIdx = next.workspaceMounts.indexOfFirst { it.mountPath == mountPath }
                     val updatedMounts = if (existingIdx >= 0) {
                         next.workspaceMounts.mapIndexed { idx, m -> if (idx == existingIdx) m.copy(mode = mode) else m }

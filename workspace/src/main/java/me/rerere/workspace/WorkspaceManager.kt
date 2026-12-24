@@ -355,9 +355,19 @@ class WorkspaceManager(
             require(!cleaned.contains("..")) {
                 "Custom terminal root cannot contain '..': $root"
             }
+            val canonical = runCatching { File(cleaned).canonicalPath }.getOrDefault(cleaned)
             val forbidden = listOf("/system", "/proc", "/sys", "/dev", "/vendor", "/apex")
-            require(forbidden.none { cleaned == it || cleaned.startsWith("$it/") }) {
+            require(forbidden.none { f -> cleaned == f || cleaned.startsWith("$f/") || canonical == f || canonical.startsWith("$f/") }) {
                 "Protected system directory cannot be registered as terminal root: $root"
+            }
+            val appFilesCanonical = runCatching { baseDir.parentFile?.canonicalPath }.getOrNull()
+            val privateSensitive = listOfNotNull(
+                appFilesCanonical?.let { "$it/secret_vault" },
+                appFilesCanonical?.let { "$it/kaizen_hub" },
+            )
+            require(privateSensitive.none { p -> canonical == p || canonical.startsWith("$p/") } &&
+                !canonical.contains("/secret_vault") && !canonical.contains("/kaizen_hub")) {
+                "App-private vault or hub directory cannot be registered as terminal root: $root"
             }
             return
         }

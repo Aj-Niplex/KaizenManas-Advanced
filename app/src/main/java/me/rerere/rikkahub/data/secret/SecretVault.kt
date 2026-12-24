@@ -217,6 +217,11 @@ class SecretVault(
      * 2. Exporting all saved Vault keys as in-memory environment variables (`$ALIAS`)
      *    for the duration of this command only (nothing is written to disk).
      */
+    private fun containsEnvToken(text: String, envName: String): Boolean {
+        val pattern = Regex("(?<![A-Za-z0-9_])${Regex.escape(envName)}(?![A-Za-z0-9_])")
+        return pattern.containsMatchIn(text)
+    }
+
     fun findReferencedAliases(rawCommand: String): Set<String> {
         val snapshot = synchronized(lock) { records.values.toList() }
         if (snapshot.isEmpty()) return emptySet()
@@ -226,7 +231,7 @@ class SecretVault(
         }
         snapshot.forEach { record ->
             val envName = record.metadata.envVarName
-            if (ENV_VAR_REGEX.matches(envName) && rawCommand.contains(envName)) {
+            if (ENV_VAR_REGEX.matches(envName) && containsEnvToken(rawCommand, envName)) {
                 found.add(record.metadata.alias)
             }
         }
@@ -270,7 +275,7 @@ class SecretVault(
                 val envName = record.metadata.envVarName
                 if (!ENV_VAR_REGEX.matches(envName)) return@forEach
                 val isReferenced = record.metadata.alias in referencedAliases ||
-                    rewritten.contains(envName)
+                    containsEnvToken(rewritten, envName)
                 if (!isReferenced) return@forEach
                 val policy = secretPolicies[record.metadata.alias] ?: SecretAccessPolicy.ALLOWED
                 if (policy == SecretAccessPolicy.BLOCKED) {

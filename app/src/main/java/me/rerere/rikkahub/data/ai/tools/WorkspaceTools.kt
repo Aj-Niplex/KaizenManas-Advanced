@@ -335,7 +335,7 @@ private fun createShellTool(
         val rawCmd = runCatching { args.jsonObject.string("command").orEmpty() }.getOrDefault("")
         val secretNeedsAsk = secretVault != null && assistant != null &&
             secretVault.requiresApprovalForCommand(rawCmd, assistant.secretPolicies)
-        needsApproval("workspace_shell") || (assistant?.shellGuardEnabled == true && secretNeedsAsk)
+        needsApproval("workspace_shell") || secretNeedsAsk
     },
     execute = {
         val params = it.jsonObject
