@@ -123,7 +123,7 @@ fun SettingPage(vm: SettingVM = koinViewModel()) {
             )
         },
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        containerColor = CustomColors.topBarColors.containerColor
+        containerColor = androidx.compose.ui.graphics.Color(0xFF000000)
     ) { innerPadding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize(),

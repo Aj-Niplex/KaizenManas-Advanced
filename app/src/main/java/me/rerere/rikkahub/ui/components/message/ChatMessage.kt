@@ -29,6 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.contentColorFor
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -103,6 +104,8 @@ import me.rerere.ui.charts.ChartSpec
 import me.rerere.ui.webview.WebViewContentCache
 import java.util.Locale
 import kotlin.time.Duration.Companion.milliseconds
+
+val LocalKaizenIsGroupChat = compositionLocalOf { false }
 
 @Composable
 fun ChatMessage(
@@ -351,21 +354,27 @@ private fun MessagePartsBlock(
     groupedParts.fastForEach { block ->
         when (block) {
             is MessagePartBlock.ThinkingBlock -> {
-                if (block.steps.isNotEmpty()) {
-                    val isReasoningOnlyBlock = block.steps.fastAll { it is ThinkingStep.ReasoningStep }
-                    val hasToolStep = block.steps.any { it is ThinkingStep.ToolStep || it is ThinkingStep.ServerToolStep }
-                    // 等待审批的工具不能折叠起来，否则用户看不到审批按钮，这一轮会一直卡在等待审批
-                    val firstPendingIndex = block.steps.indexOfFirst { it is ThinkingStep.ToolStep && it.tool.isPending }
-                    val pendingStepCount = if (firstPendingIndex == -1) 0 else block.steps.size - firstPendingIndex
+                val isGroupChat = LocalKaizenIsGroupChat.current
+                // Reasoning / Thinking is ONLY shown in 1:1 DMs, hidden in Group Chats
+                val visibleSteps = if (isGroupChat) {
+                    block.steps.filterNot { it is ThinkingStep.ReasoningStep }
+                } else {
+                    block.steps
+                }
+                if (visibleSteps.isNotEmpty()) {
+                    val isReasoningOnlyBlock = visibleSteps.fastAll { it is ThinkingStep.ReasoningStep }
+                    val hasToolStep = visibleSteps.any { it is ThinkingStep.ToolStep || it is ThinkingStep.ServerToolStep }
+                    val firstPendingIndex = visibleSteps.indexOfFirst { it is ThinkingStep.ToolStep && it.tool.isPending }
+                    val pendingStepCount = if (firstPendingIndex == -1) 0 else visibleSteps.size - firstPendingIndex
                     if (hasToolStep && pendingStepCount == 0) {
                         KaizenToolRunTimelineRow(
-                            steps = block.steps,
-                            loading = loading && block.steps.any { it is ThinkingStep.ToolStep && !it.tool.isExecuted },
+                            steps = visibleSteps,
+                            loading = loading && visibleSteps.any { it is ThinkingStep.ToolStep && !it.tool.isExecuted },
                         )
                     } else {
                     val chainOfThoughtStyle = settings.displaySetting.chainOfThoughtStyle
                     // 只有一个步骤时摘要和步骤本身说的是同一件事，直接显示步骤，省得点两次
-                    val isSingleStep = block.steps.size == 1
+                    val isSingleStep = visibleSteps.size == 1
                     // 文本样式默认整组收成一行摘要，只露出等待审批的步骤
                     val collapsedVisibleCount = when (chainOfThoughtStyle) {
                         ChainOfThoughtStyle.CARD -> maxOf(COLLAPSED_VISIBLE_STEPS, pendingStepCount)
@@ -373,14 +382,14 @@ private fun MessagePartsBlock(
                     }
                     ChainOfThought(
                         modifier = Modifier.animateContentSize(),
-                        steps = block.steps,
+                        steps = visibleSteps,
                         collapsedVisibleCount = collapsedVisibleCount,
                         collapsedAdaptiveWidth = isReasoningOnlyBlock,
                         style = chainOfThoughtStyle,
                         collapsedSummary = if (isSingleStep) {
                             null
                         } else {
-                            { ThinkingStepsSummary(steps = block.steps, loading = loading) }
+                            { ThinkingStepsSummary(steps = visibleSteps, loading = loading) }
                         },
                         cardColors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = settings.displaySetting.bubbleOpacity),

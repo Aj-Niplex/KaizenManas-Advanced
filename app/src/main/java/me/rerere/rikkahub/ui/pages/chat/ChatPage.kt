@@ -76,6 +76,13 @@ import me.rerere.hugeicons.stroke.MessageAdd01
 import me.rerere.hugeicons.stroke.MoreVertical
 import me.rerere.hugeicons.stroke.Share04
 import me.rerere.rikkahub.R
+import me.rerere.rikkahub.ui.pages.home.KaizenGroupClusterAvatar
+import me.rerere.rikkahub.ui.components.message.LocalKaizenIsGroupChat
+import me.rerere.rikkahub.data.model.resolvedUsername
+import me.rerere.rikkahub.data.agent.KaizenAgentHub
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import me.rerere.rikkahub.ui.pages.home.KaizenCharacterAvatar
 import me.rerere.rikkahub.Screen
 import androidx.compose.ui.text.font.FontWeight
@@ -380,6 +387,13 @@ private fun ChatPageContent(
         modifier = Modifier.fillMaxSize()
     ) {
         AssistantBackground(setting = setting, modifier = Modifier.hazeSource(hazeState))
+        val agentHub: KaizenAgentHub = koinInject()
+        val kaizenGroups by agentHub.groups.collectAsStateWithLifecycle()
+        val kaizenConvGroups by agentHub.conversationGroups.collectAsStateWithLifecycle()
+        val activeGroup = remember(conversation.id, kaizenGroups, kaizenConvGroups) {
+            agentHub.groupForConversation(conversation.id.toString())
+        }
+        CompositionLocalProvider(LocalKaizenIsGroupChat provides (activeGroup != null)) {
         Scaffold(
             topBar = {
                 TopBar(
@@ -433,6 +447,43 @@ private fun ChatPageContent(
                 }
                 Column(modifier = Modifier.fillMaxWidth()) {
                     KaizenAgentActivityStrip(conversationId = conversation.id.toString())
+                    if (activeGroup != null) {
+                        val memberAgents = remember(activeGroup, setting.assistants) {
+                            val ids = activeGroup.memberAgentIds.toSet()
+                            setting.assistants.filter { it.id.toString() in ids }.ifEmpty { setting.assistants }
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 12.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            memberAgents.forEach { member ->
+                                val handle = "@${member.resolvedUsername()}"
+                                Surface(
+                                    onClick = {
+                                        inputState.textContent.edit {
+                                            val cur = toString()
+                                            val prefix = if (cur.isNotEmpty() && !cur.endsWith(" ")) " " else ""
+                                            append("$prefix$handle ")
+                                        }
+                                    },
+                                    shape = CircleShape,
+                                    color = Color(0xFF141416),
+                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
+                                ) {
+                                    Text(
+                                        text = handle,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = Color(0xFF38BDF8),
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
                     ChatInput(
                     onStartVoiceMode = onStartVoiceMode,
                     voiceState = voiceState,
@@ -563,6 +614,7 @@ private fun ChatPageContent(
                     vm.updateConversationSystemPrompt(newPrompt)
                 },
             )
+        }
         }
 
         RikkaConfirmDialog(
@@ -726,7 +778,13 @@ private fun TopBar(
         },
         title = {
             val navController = LocalNavController.current
-            val agentDisplayName = assistant.name.ifBlank { "Kaizen Lead" }
+            val agentHub: KaizenAgentHub = koinInject()
+            val groups by agentHub.groups.collectAsStateWithLifecycle()
+            val convGroups by agentHub.conversationGroups.collectAsStateWithLifecycle()
+            val group = remember(conversation.id, groups, convGroups) {
+                agentHub.groupForConversation(conversation.id.toString())
+            }
+            val agentDisplayName = assistant.name.ifBlank { if (assistant.isPa) "Kaizen PA" else "Kaizen Agent" }
             val provider = chatModel?.findProvider(providers = settings.providers, checkOverwrite = false)
             Surface(
                 onClick = {
@@ -741,28 +799,39 @@ private fun TopBar(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    KaizenCharacterAvatar(
-                        seed = assistant.id.toString(),
-                        size = 28.dp,
-                        showStarBadge = assistant.isLead,
-                    )
+                    if (group != null) {
+                        KaizenGroupClusterAvatar(
+                            seeds = group.memberAgentIds.ifEmpty { listOf(group.id) },
+                            size = 28.dp,
+                        )
+                    } else {
+                        KaizenCharacterAvatar(
+                            seed = assistant.id.toString(),
+                            size = 28.dp,
+                            isPaBadge = assistant.isPa,
+                            showStarBadge = !assistant.isPa && assistant.isLead,
+                        )
+                    }
                     Column {
                         Text(
-                            text = "$agentDisplayName ›",
+                            text = if (group != null) "${group.name} · GC" else "$agentDisplayName ›",
                             maxLines = 1,
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                             color = Color(0xFFF5F5F7),
                             overflow = TextOverflow.Ellipsis,
                         )
-                        if (chatModel != null && provider != null) {
-                            Text(
-                                text = "${chatModel.displayName} · ${provider.name}",
-                                overflow = TextOverflow.Ellipsis,
-                                maxLines = 1,
-                                color = Color(0xFF8E8E93),
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                            )
+                        val subtitle = when {
+                            group != null -> "${group.memberAgentIds.size} agents · @mention to assign"
+                            chatModel != null && provider != null -> "@${assistant.resolvedUsername()} · ${chatModel.displayName}"
+                            else -> "@${assistant.resolvedUsername()}"
                         }
+                        Text(
+                            text = subtitle,
+                            overflow = TextOverflow.Ellipsis,
+                            maxLines = 1,
+                            color = Color(0xFF8E8E93),
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                        )
                     }
                 }
             }

@@ -43,14 +43,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -93,6 +94,7 @@ import me.rerere.rikkahub.data.agent.KaizenAgentHub
 import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.model.agentVenvSlug
+import me.rerere.rikkahub.data.model.resolvedUsername
 import me.rerere.rikkahub.ui.context.LocalNavController
 import me.rerere.rikkahub.ui.context.LocalSettings
 import me.rerere.rikkahub.utils.navigateToChatPage
@@ -110,6 +112,7 @@ private val GlassBorderStrong = Color.White.copy(alpha = 0.16f)
 private val TextPrimary = Color(0xFFF5F5F7)
 private val TextSecondary = Color(0xFF8E8E93)
 private val AccentGold = Color(0xFFF5A623)
+private val AccentPaPurple = Color(0xFFC084FC)
 private val AccentCyan = Color(0xFF38BDF8)
 
 private val CharacterPalette = listOf(
@@ -141,19 +144,63 @@ fun HomePage(vm: HomeVM = koinViewModel()) {
 
     val generatingIds by vm.generatingIds.collectAsStateWithLifecycle()
     val groups by agentHub.groups.collectAsStateWithLifecycle()
+    val scheduledTasks by agentHub.scheduledTasks.collectAsStateWithLifecycle()
     val selectedId = if (isHomeTwoPane()) navController.currentChat?.id else null
 
     val conversationListState = rememberLazyListState()
     val agentListState = rememberLazyListState()
 
-    val leadAgent = remember(settings.assistants) {
-        settings.assistants.firstOrNull { it.isLead } ?: settings.assistants.firstOrNull()
+    // Guarantee a single auto-created PA exists (cannot create another PA)
+    LaunchedEffect(settings.assistants) {
+        val paCount = settings.assistants.count { it.isPa }
+        if (paCount == 0 && settings.assistants.isNotEmpty()) {
+            settingsStore.update { current ->
+                if (current.assistants.any { it.isPa }) current
+                else {
+                    val first = current.assistants.first()
+                    val promoted = first.copy(
+                        name = first.name.ifBlank { "Kaizen PA" },
+                        username = "pa",
+                        isPa = true,
+                        isPinned = true,
+                        automationGoal = first.automationGoal.ifBlank {
+                            "Top-level Personal Assistant — orchestrates all Leads, Agents & scheduled tasks."
+                        },
+                    )
+                    current.copy(assistants = listOf(promoted) + current.assistants.drop(1))
+                }
+            }
+        }
     }
-    val pinnedAgents = remember(settings.assistants, leadAgent) {
-        settings.assistants.filter { it.isPinned && it.id != leadAgent?.id }
+
+    val paAgent = remember(settings.assistants) {
+        settings.assistants.firstOrNull { it.isPa } ?: settings.assistants.firstOrNull()
+    }
+    val leadAgents = remember(settings.assistants, paAgent) {
+        settings.assistants.filter { it.isLead && it.id != paAgent?.id }
+    }
+    val pinnedAgents = remember(settings.assistants, paAgent, leadAgents) {
+        val leadIds = leadAgents.map { it.id }.toSet()
+        settings.assistants.filter { it.isPinned && it.id != paAgent?.id && it.id !in leadIds }
     }
     val pinnedGroups = remember(groups) {
         groups.filter { it.isPinned }
+    }
+
+    fun openGroupChat(group: AgentGroup) {
+        val existingChatId = agentHub.conversationIdForGroup(group.id)?.let {
+            runCatching { Uuid.parse(it) }.getOrNull()
+        }
+        val primaryMemberId = group.memberAgentIds.firstOrNull()?.let { raw ->
+            runCatching { Uuid.parse(raw) }.getOrNull()
+        } ?: paAgent?.id
+        if (existingChatId != null) {
+            navigateToChatPage(navController, chatId = existingChatId, assistantId = primaryMemberId)
+        } else {
+            val newChatId = Uuid.random()
+            agentHub.bindConversationToGroup(newChatId.toString(), group.id)
+            navigateToChatPage(navController, chatId = newChatId, assistantId = primaryMemberId)
+        }
     }
 
     Scaffold(
@@ -164,7 +211,7 @@ fun HomePage(vm: HomeVM = koinViewModel()) {
                 onSearch = { navController.navigate(Screen.MessageSearch) },
                 onCreate = { showCreateSheet = true },
                 onBrandClick = {
-                    leadAgent?.let { navigateToChatPage(navController, assistantId = it.id) }
+                    paAgent?.let { navigateToChatPage(navController, assistantId = it.id) }
                         ?: navController.navigate(Screen.Profile)
                 },
             )
@@ -185,21 +232,16 @@ fun HomePage(vm: HomeVM = koinViewModel()) {
                     KaizenHomeTab.Chats -> {
                         val conversations = vm.conversations.collectAsLazyPagingItems()
                         Column(modifier = Modifier.fillMaxSize()) {
-                            // Pinned Lead + Pinned Group Chats + Pinned Agents Showcase
+                            // Top Pinned Showcase: Singleton 👑 PA -> Multiple ★ Leads -> Pinned Groups -> Pinned Agents
                             KaizenPinnedShowcaseRow(
-                                leadAgent = leadAgent,
+                                paAgent = paAgent,
+                                leadAgents = leadAgents,
                                 pinnedGroups = pinnedGroups,
                                 pinnedAgents = pinnedAgents,
-                                allAssistants = settings.assistants,
                                 onOpenAgent = { assistant ->
                                     navigateToChatPage(navController, assistantId = assistant.id)
                                 },
-                                onOpenGroup = { group ->
-                                    val primaryId = group.memberAgentIds.firstOrNull()?.let { raw ->
-                                        runCatching { Uuid.parse(raw) }.getOrNull()
-                                    } ?: leadAgent?.id
-                                    navigateToChatPage(navController, assistantId = primaryId)
-                                },
+                                onOpenGroup = ::openGroupChat,
                                 onAddNew = { showCreateSheet = true },
                             )
 
@@ -207,12 +249,7 @@ fun HomePage(vm: HomeVM = koinViewModel()) {
                                 KaizenGroupStrip(
                                     groups = groups,
                                     assistants = settings.assistants,
-                                    onOpenGroup = { group ->
-                                        val primaryId = group.memberAgentIds.firstOrNull()?.let { raw ->
-                                            runCatching { Uuid.parse(raw) }.getOrNull()
-                                        } ?: leadAgent?.id
-                                        navigateToChatPage(navController, assistantId = primaryId)
-                                    },
+                                    onOpenGroup = ::openGroupChat,
                                     onTogglePin = { agentHub.togglePinGroup(it.id) },
                                 )
                             }
@@ -238,6 +275,7 @@ fun HomePage(vm: HomeVM = koinViewModel()) {
                         KaizenAgentsDirectory(
                             assistants = settings.assistants,
                             groups = groups,
+                            scheduledTaskCount = scheduledTasks.count { it.enabled },
                             listState = agentListState,
                             onChatAgent = { assistant ->
                                 navigateToChatPage(navController, assistantId = assistant.id)
@@ -245,12 +283,7 @@ fun HomePage(vm: HomeVM = koinViewModel()) {
                             onConfigureAgent = { assistant ->
                                 navController.navigate(Screen.AssistantDetail(id = assistant.id.toString()))
                             },
-                            onOpenGroup = { group ->
-                                val primaryId = group.memberAgentIds.firstOrNull()?.let { raw ->
-                                    runCatching { Uuid.parse(raw) }.getOrNull()
-                                } ?: leadAgent?.id
-                                navigateToChatPage(navController, assistantId = primaryId)
-                            },
+                            onOpenGroup = ::openGroupChat,
                             onTogglePinGroup = { agentHub.togglePinGroup(it.id) },
                             onCreateNew = { showCreateSheet = true },
                         )
@@ -277,44 +310,48 @@ fun HomePage(vm: HomeVM = koinViewModel()) {
         KaizenCreateSheet(
             assistants = settings.assistants,
             onDismiss = { showCreateSheet = false },
-            onCreateAgent = { name, goal, isLead, isPinned ->
+            onCreateAgent = { name, usernameInput, goal, isLead, isPinned ->
+                val cleanName = name.trim().ifBlank { "Kaizen Agent" }
+                val cleanUsername = usernameInput.trim().removePrefix("@").ifBlank { cleanName }
+                    .lowercase()
+                    .replace(Regex("[^a-z0-9_]+"), "_")
+                    .trim('_')
+                    .let { if (it == "pa") "agent_pa" else it }
                 val newAssistant = Assistant(
-                    name = name.trim().ifBlank { "Kaizen Agent" },
+                    name = cleanName,
+                    username = cleanUsername,
                     automationGoal = goal.trim(),
-                    systemPrompt = if (goal.isNotBlank()) {
-                        "You are ${name.trim().ifBlank { "a KaizenManas AI agent" }}. Primary automation goal: ${goal.trim()}"
-                    } else {
-                        ""
+                    systemPrompt = buildString {
+                        append("You are $cleanName (@$cleanUsername), ")
+                        append(if (isLead) "a Lead Agent in KaizenManas (reporting to @pa). " else "a specialist AI agent in KaizenManas. ")
+                        if (goal.isNotBlank()) {
+                            append("Primary automation goal: ${goal.trim()}. ")
+                        }
+                        append("In Group Chats, use @username mentions to delegate or coordinate tasks with other agents.")
                     },
-                    isLead = isLead,
+                    isPa = false, // PA is strictly singleton and auto-created
+                    isLead = isLead, // Multiple Leads are allowed!
                     isPinned = isPinned || isLead,
                     isolatedVenvEnabled = true,
                     shellGuardEnabled = true,
                 )
                 scope.launch {
                     settingsStore.update { current ->
-                        val updatedList = if (isLead) {
-                            current.assistants.map { it.copy(isLead = false) } + newAssistant
-                        } else {
-                            current.assistants + newAssistant
-                        }
-                        current.copy(assistants = updatedList)
+                        current.copy(assistants = current.assistants + newAssistant)
                     }
                 }
                 showCreateSheet = false
                 navigateToChatPage(navController, assistantId = newAssistant.id)
             },
             onCreateGroup = { groupName, memberIds, pinGroup ->
+                val membersWithPa = (listOfNotNull(paAgent?.id?.toString()) + memberIds).distinct()
                 val created = agentHub.createGroup(
                     name = groupName,
-                    memberAgentIds = memberIds,
+                    memberAgentIds = membersWithPa,
                     isPinned = pinGroup,
                 )
                 showCreateSheet = false
-                val firstMember = created.memberAgentIds.firstOrNull()?.let {
-                    runCatching { Uuid.parse(it) }.getOrNull()
-                } ?: leadAgent?.id
-                navigateToChatPage(navController, assistantId = firstMember)
+                openGroupChat(created)
             },
         )
     }
@@ -335,7 +372,6 @@ private fun KaizenTopBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        // Left circular glass Search button
         Surface(
             onClick = onSearch,
             shape = CircleShape,
@@ -353,7 +389,6 @@ private fun KaizenTopBar(
             }
         }
 
-        // Center frosted glass KaizenManas brand pill
         Surface(
             onClick = onBrandClick,
             shape = CircleShape,
@@ -370,7 +405,7 @@ private fun KaizenTopBar(
                         .size(8.dp)
                         .clip(CircleShape)
                         .background(
-                            Brush.linearGradient(listOf(AccentCyan, Color(0xFFA78BFA)))
+                            Brush.linearGradient(listOf(AccentCyan, AccentPaPurple))
                         ),
                 )
                 Text(
@@ -384,7 +419,6 @@ private fun KaizenTopBar(
             }
         }
 
-        // Right circular glass + Create Agent / Group button
         Surface(
             onClick = onCreate,
             shape = CircleShape,
@@ -406,10 +440,10 @@ private fun KaizenTopBar(
 
 @Composable
 private fun KaizenPinnedShowcaseRow(
-    leadAgent: Assistant?,
+    paAgent: Assistant?,
+    leadAgents: List<Assistant>,
     pinnedGroups: List<AgentGroup>,
     pinnedAgents: List<Assistant>,
-    allAssistants: List<Assistant>,
     onOpenAgent: (Assistant) -> Unit,
     onOpenGroup: (AgentGroup) -> Unit,
     onAddNew: () -> Unit,
@@ -422,14 +456,28 @@ private fun KaizenPinnedShowcaseRow(
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        if (leadAgent != null) {
+        if (paAgent != null) {
             PinnedShowcaseItem(
-                label = leadAgent.name.ifBlank { "Kaizen Lead" },
-                isLead = true,
-                onClick = { onOpenAgent(leadAgent) },
+                label = paAgent.name.ifBlank { "Kaizen PA" },
+                highlighted = true,
+                onClick = { onOpenAgent(paAgent) },
             ) {
                 KaizenCharacterAvatar(
-                    seed = leadAgent.id.toString(),
+                    seed = paAgent.id.toString(),
+                    size = 58.dp,
+                    isPaBadge = true,
+                )
+            }
+        }
+
+        leadAgents.forEach { lead ->
+            PinnedShowcaseItem(
+                label = lead.name.ifBlank { "Lead" },
+                highlighted = true,
+                onClick = { onOpenAgent(lead) },
+            ) {
+                KaizenCharacterAvatar(
+                    seed = lead.id.toString(),
                     size = 58.dp,
                     showStarBadge = true,
                 )
@@ -439,7 +487,7 @@ private fun KaizenPinnedShowcaseRow(
         pinnedGroups.forEach { group ->
             PinnedShowcaseItem(
                 label = group.name,
-                isLead = false,
+                highlighted = false,
                 onClick = { onOpenGroup(group) },
             ) {
                 KaizenGroupClusterAvatar(
@@ -452,18 +500,16 @@ private fun KaizenPinnedShowcaseRow(
         pinnedAgents.forEach { agent ->
             PinnedShowcaseItem(
                 label = agent.name.ifBlank { "Agent" },
-                isLead = false,
+                highlighted = false,
                 onClick = { onOpenAgent(agent) },
             ) {
                 KaizenCharacterAvatar(
                     seed = agent.id.toString(),
                     size = 58.dp,
-                    showStarBadge = false,
                 )
             }
         }
 
-        // Quick "+" Add Agent tile in showcase
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
@@ -505,7 +551,7 @@ private fun KaizenPinnedShowcaseRow(
 @Composable
 private fun PinnedShowcaseItem(
     label: String,
-    isLead: Boolean,
+    highlighted: Boolean,
     onClick: () -> Unit,
     avatar: @Composable () -> Unit,
 ) {
@@ -520,9 +566,9 @@ private fun PinnedShowcaseItem(
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall.copy(
-                fontWeight = if (isLead) FontWeight.SemiBold else FontWeight.Medium,
+                fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Medium,
             ),
-            color = if (isLead) TextPrimary else TextSecondary,
+            color = if (highlighted) TextPrimary else TextSecondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
@@ -539,8 +585,8 @@ private fun KaizenGroupStrip(
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         groups.forEach { group ->
-            val memberNames = group.memberAgentIds.mapNotNull { id ->
-                assistants.firstOrNull { it.id.toString() == id }?.name?.ifBlank { "Agent" }
+            val handles = group.memberAgentIds.mapNotNull { id ->
+                assistants.firstOrNull { it.id.toString() == id }?.let { "@${it.resolvedUsername()}" }
             }
             Row(
                 modifier = Modifier
@@ -563,8 +609,8 @@ private fun KaizenGroupStrip(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = if (memberNames.isNotEmpty()) {
-                            memberNames.joinToString(", ")
+                        text = if (handles.isNotEmpty()) {
+                            handles.joinToString(" ")
                         } else {
                             group.description.ifBlank { "Multi-agent group chat" }
                         },
@@ -591,6 +637,7 @@ private fun KaizenGroupStrip(
 private fun KaizenAgentsDirectory(
     assistants: List<Assistant>,
     groups: List<AgentGroup>,
+    scheduledTaskCount: Int,
     listState: androidx.compose.foundation.lazy.LazyListState,
     onChatAgent: (Assistant) -> Unit,
     onConfigureAgent: (Assistant) -> Unit,
@@ -598,6 +645,14 @@ private fun KaizenAgentsDirectory(
     onTogglePinGroup: (AgentGroup) -> Unit,
     onCreateNew: () -> Unit,
 ) {
+    val sortedAssistants = remember(assistants) {
+        assistants.sortedWith(
+            compareByDescending<Assistant> { it.isPa }
+                .thenByDescending { it.isLead }
+                .thenByDescending { it.isPinned }
+        )
+    }
+
     LazyColumn(
         state = listState,
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 108.dp),
@@ -612,11 +667,20 @@ private fun KaizenAgentsDirectory(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text(
-                    text = "AI Agents (${assistants.size})",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = TextPrimary,
-                )
+                Column {
+                    Text(
+                        text = "AI Agents (${assistants.size})",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = TextPrimary,
+                    )
+                    if (scheduledTaskCount > 0) {
+                        Text(
+                            text = "$scheduledTaskCount active PA scheduled tasks",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = AccentPaPurple,
+                        )
+                    }
+                }
                 Surface(
                     onClick = onCreateNew,
                     shape = CircleShape,
@@ -633,12 +697,17 @@ private fun KaizenAgentsDirectory(
             }
         }
 
-        items(assistants, key = { it.id.toString() }) { assistant ->
+        items(sortedAssistants, key = { it.id.toString() }) { assistant ->
+            val borderColor = when {
+                assistant.isPa -> AccentPaPurple.copy(alpha = 0.45f)
+                assistant.isLead -> AccentGold.copy(alpha = 0.35f)
+                else -> GlassBorder
+            }
             Surface(
                 onClick = { onChatAgent(assistant) },
                 shape = RoundedCornerShape(18.dp),
                 color = GlassSurface,
-                border = BorderStroke(1.dp, if (assistant.isLead) AccentGold.copy(alpha = 0.35f) else GlassBorder),
+                border = BorderStroke(1.dp, borderColor),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
@@ -650,7 +719,8 @@ private fun KaizenAgentsDirectory(
                     KaizenCharacterAvatar(
                         seed = assistant.id.toString(),
                         size = 48.dp,
-                        showStarBadge = assistant.isLead,
+                        isPaBadge = assistant.isPa,
+                        showStarBadge = !assistant.isPa && assistant.isLead,
                     )
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
@@ -659,13 +729,24 @@ private fun KaizenAgentsDirectory(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Text(
-                                text = assistant.name.ifBlank { "Kaizen Agent" },
+                                text = assistant.name.ifBlank { if (assistant.isPa) "Kaizen PA" else "Kaizen Agent" },
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                                 color = TextPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            if (assistant.isLead) {
+                            Text(
+                                text = "@${assistant.resolvedUsername()}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = AccentCyan,
+                            )
+                            if (assistant.isPa) {
+                                Text(
+                                    text = "PA",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = AccentPaPurple,
+                                )
+                            } else if (assistant.isLead) {
                                 Text(
                                     text = "★ LEAD",
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
@@ -731,7 +812,7 @@ private fun KaizenAgentsDirectory(
                                 color = TextPrimary,
                             )
                             Text(
-                                text = "${group.memberAgentIds.size} agents",
+                                text = "${group.memberAgentIds.size} agents · @mention enabled",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextSecondary,
                             )
@@ -851,13 +932,14 @@ private fun KaizenNavPillItem(
 
 /**
  * Playful colorful character avatar rendered directly in Compose Canvas
- * (distinct shape + expressive eyes + optional gold Lead star badge).
+ * with optional PA Crown badge or Lead Gold Star badge.
  */
 @Composable
 fun KaizenCharacterAvatar(
     seed: String,
     size: Dp,
     showStarBadge: Boolean = false,
+    isPaBadge: Boolean = false,
 ) {
     val hash = abs(seed.hashCode())
     val color = CharacterPalette[hash % CharacterPalette.size]
@@ -868,17 +950,13 @@ fun KaizenCharacterAvatar(
             val w = this.size.width
             val h = this.size.height
             when (shapeType) {
-                0 -> {
-                    // Playful rounded-squircle buddy
-                    drawRoundRect(
-                        color = color,
-                        topLeft = Offset(w * 0.08f, h * 0.08f),
-                        size = Size(w * 0.84f, h * 0.84f),
-                        cornerRadius = CornerRadius(w * 0.28f, h * 0.28f),
-                    )
-                }
+                0 -> drawRoundRect(
+                    color = color,
+                    topLeft = Offset(w * 0.08f, h * 0.08f),
+                    size = Size(w * 0.84f, h * 0.84f),
+                    cornerRadius = CornerRadius(w * 0.28f, h * 0.28f),
+                )
                 1 -> {
-                    // Soft triangle/cone buddy
                     val path = Path().apply {
                         moveTo(w * 0.50f, h * 0.08f)
                         lineTo(w * 0.90f, h * 0.86f)
@@ -887,21 +965,14 @@ fun KaizenCharacterAvatar(
                     }
                     drawPath(path, color = color)
                 }
-                2 -> {
-                    // Circle buddy
-                    drawCircle(color = color, radius = w * 0.44f, center = Offset(w * 0.5f, h * 0.5f))
-                }
-                else -> {
-                    // Briefcase / pill buddy
-                    drawRoundRect(
-                        color = color,
-                        topLeft = Offset(w * 0.06f, h * 0.16f),
-                        size = Size(w * 0.88f, h * 0.72f),
-                        cornerRadius = CornerRadius(w * 0.24f, h * 0.24f),
-                    )
-                }
+                2 -> drawCircle(color = color, radius = w * 0.44f, center = Offset(w * 0.5f, h * 0.5f))
+                else -> drawRoundRect(
+                    color = color,
+                    topLeft = Offset(w * 0.06f, h * 0.16f),
+                    size = Size(w * 0.88f, h * 0.72f),
+                    cornerRadius = CornerRadius(w * 0.24f, h * 0.24f),
+                )
             }
-            // Expressive eyes
             val eyeY = h * 0.50f
             val eyeR = w * 0.105f
             val pupilR = w * 0.052f
@@ -911,30 +982,27 @@ fun KaizenCharacterAvatar(
             drawCircle(AmoledBlack, radius = pupilR, center = Offset(w * 0.64f, eyeY))
         }
 
-        if (showStarBadge) {
+        if (isPaBadge || showStarBadge) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .size(size * 0.36f)
+                    .size(size * 0.38f)
                     .clip(CircleShape)
-                    .background(AccentGold)
+                    .background(if (isPaBadge) AccentPaPurple else AccentGold)
                     .border(1.5.dp, AmoledBlack, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = "★",
+                    text = if (isPaBadge) "PA" else "★",
                     color = AmoledBlack,
-                    fontSize = (size.value * 0.21f).sp,
-                    fontWeight = FontWeight.Bold,
+                    fontSize = if (isPaBadge) (size.value * 0.16f).sp else (size.value * 0.21f).sp,
+                    fontWeight = FontWeight.ExtraBold,
                 )
             }
         }
     }
 }
 
-/**
- * 2x2 mini colored character cluster for Group Chats (matching the user's reference screenshot).
- */
 @Composable
 fun KaizenGroupClusterAvatar(
     seeds: List<String>,
@@ -963,13 +1031,14 @@ fun KaizenGroupClusterAvatar(
 private fun KaizenCreateSheet(
     assistants: List<Assistant>,
     onDismiss: () -> Unit,
-    onCreateAgent: (name: String, automationGoal: String, isLead: Boolean, isPinned: Boolean) -> Unit,
+    onCreateAgent: (name: String, username: String, automationGoal: String, isLead: Boolean, isPinned: Boolean) -> Unit,
     onCreateGroup: (groupName: String, memberIds: List<String>, isPinned: Boolean) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var selectedTab by remember { mutableIntStateOf(0) }
 
     var agentName by remember { mutableStateOf("") }
+    var agentUsername by remember { mutableStateOf("") }
     var automationGoal by remember { mutableStateOf("") }
     var isLead by remember { mutableStateOf(false) }
     var isPinned by remember { mutableStateOf(true) }
@@ -989,9 +1058,9 @@ private fun KaizenCreateSheet(
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            TabRow(
+            PrimaryTabRow(
                 selectedTabIndex = selectedTab,
                 containerColor = Color.Transparent,
                 contentColor = TextPrimary,
@@ -1028,11 +1097,25 @@ private fun KaizenCreateSheet(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
+                    value = agentUsername,
+                    onValueChange = { agentUsername = it },
+                    label = { Text("@username for GC mentions (optional)") },
+                    prefix = { Text("@", color = AccentCyan) },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = AccentCyan,
+                        unfocusedBorderColor = GlassBorderStrong,
+                        focusedTextColor = TextPrimary,
+                        unfocusedTextColor = TextPrimary,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
                     value = automationGoal,
                     onValueChange = { automationGoal = it },
                     label = { Text("Automation goal & responsibilities") },
-                    minLines = 3,
-                    maxLines = 5,
+                    minLines = 2,
+                    maxLines = 4,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = AccentCyan,
                         unfocusedBorderColor = GlassBorderStrong,
@@ -1046,7 +1129,14 @@ private fun KaizenCreateSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text("Set as ★ Lead Agent", color = TextPrimary, style = MaterialTheme.typography.bodyMedium)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Make ★ Lead Agent", color = TextPrimary, style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "Multiple Leads allowed (PA stays top of everything)",
+                            color = TextSecondary,
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                    }
                     Switch(checked = isLead, onCheckedChange = { isLead = it })
                 }
                 Row(
@@ -1058,7 +1148,7 @@ private fun KaizenCreateSheet(
                     Switch(checked = isPinned, onCheckedChange = { isPinned = it })
                 }
                 Button(
-                    onClick = { onCreateAgent(agentName, automationGoal, isLead, isPinned) },
+                    onClick = { onCreateAgent(agentName, agentUsername, automationGoal, isLead, isPinned) },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = TextPrimary,
                         contentColor = AmoledBlack,
@@ -1090,7 +1180,7 @@ private fun KaizenCreateSheet(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Text(
-                    text = "Select member agents",
+                    text = "Select member agents (use @username in GC to assign tasks)",
                     style = MaterialTheme.typography.labelMedium,
                     color = TextSecondary,
                 )
@@ -1102,13 +1192,16 @@ private fun KaizenCreateSheet(
                 ) {
                     assistants.forEach { assistant ->
                         val idStr = assistant.id.toString()
-                        val picked = idStr in selectedMembers
+                        val picked = idStr in selectedMembers || assistant.isPa
                         FilterChip(
                             selected = picked,
                             onClick = {
-                                if (picked) selectedMembers.remove(idStr) else selectedMembers.add(idStr)
+                                if (!assistant.isPa) {
+                                    if (idStr in selectedMembers) selectedMembers.remove(idStr)
+                                    else selectedMembers.add(idStr)
+                                }
                             },
-                            label = { Text(assistant.name.ifBlank { "Agent" }) },
+                            label = { Text("@${assistant.resolvedUsername()}") },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = AccentCyan.copy(alpha = 0.2f),
                                 selectedLabelColor = AccentCyan,

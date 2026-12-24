@@ -15,6 +15,7 @@ import java.io.File
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
@@ -499,5 +500,43 @@ private fun buildGenerateImageTool(
         }
         parts.add(UIMessagePart.Text(summary.toString()))
         parts
+    },
+)
+
+private fun buildScheduleAgentTaskTool(hub: KaizenAgentHub): Tool = Tool(
+    name = "schedule_agent_task",
+    description = "Schedule an autonomous recurring or timed task delegated by PA to any @username agent or Lead.",
+    parameters = {
+        InputSchema.Obj(
+            properties = buildJsonObject {
+                put("title", buildJsonObject { put("type", "string") })
+                put("target_username", buildJsonObject { put("type", "string"); put("description", "Agent @username") })
+                put("instruction", buildJsonObject { put("type", "string") })
+                put("schedule_spec", buildJsonObject { put("type", "string"); put("description", "e.g. daily 09:00, every 2h, or ISO timestamp") })
+            },
+            required = listOf("title", "target_username", "instruction", "schedule_spec"),
+        )
+    },
+    execute = { args ->
+        val obj = args.jsonObject
+        val created = hub.addScheduledTask(
+            title = obj["title"]?.jsonPrimitive?.content.orEmpty(),
+            targetUsername = obj["target_username"]?.jsonPrimitive?.content.orEmpty(),
+            instruction = obj["instruction"]?.jsonPrimitive?.content.orEmpty(),
+            scheduleSpec = obj["schedule_spec"]?.jsonPrimitive?.content.orEmpty(),
+            createdByPa = true,
+        )
+        listOf(UIMessagePart.Text("Scheduled task '${created.title}' for @${created.targetUsername} (${created.scheduleSpec}) [id=${created.id}]."))
+    },
+)
+
+private fun buildListScheduledTasksTool(hub: KaizenAgentHub): Tool = Tool(
+    name = "list_scheduled_tasks",
+    description = "List all PA-scheduled autonomous tasks and their target @username agents.",
+    parameters = { InputSchema.Obj(properties = buildJsonObject {}) },
+    execute = {
+        val tasks = hub.scheduledTasks.value
+        val body = if (tasks.isEmpty()) "No scheduled agent tasks." else tasks.joinToString("\n") { "- [${if (it.enabled) "ON" else "OFF"}] ${it.title} -> @${it.targetUsername} (${it.scheduleSpec}): ${it.instruction}" }
+        listOf(UIMessagePart.Text(body))
     },
 )

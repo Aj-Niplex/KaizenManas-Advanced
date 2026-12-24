@@ -34,6 +34,7 @@ import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.model.MountAccessMode
 import me.rerere.rikkahub.data.model.SecretAccessPolicy
 import me.rerere.rikkahub.data.model.agentVenvSlug
+import me.rerere.rikkahub.data.model.resolvedUsername
 import me.rerere.rikkahub.data.secret.SecretVault
 import org.koin.compose.koinInject
 

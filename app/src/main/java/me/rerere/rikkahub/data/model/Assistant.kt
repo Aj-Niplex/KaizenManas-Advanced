@@ -52,7 +52,9 @@ data class Assistant(
     val enableTimeReminder: Boolean = false, // 时间间隔提醒注入
     val timeReminderIntervalMinutes: Int = 60, // 时间提醒间隔（分钟，至少 1 分钟）
     val allowConversationSystemPrompt: Boolean = false, // 允许对话单独重写 system prompt
+    val isPa: Boolean = false,
     val isLead: Boolean = false,
+    val username: String = "",
     val isPinned: Boolean = false,
     val automationGoal: String = "",
     val isolatedVenvEnabled: Boolean = true,
@@ -87,6 +89,15 @@ fun defaultAgentMounts(): List<AgentWorkspaceMount> = listOf(
     AgentWorkspaceMount(mountPath = "/obsidian/user", label = "User Obsidian Vault", mode = MountAccessMode.RO),
     AgentWorkspaceMount(mountPath = "/obsidian/agent", label = "Agent Obsidian Notes", mode = MountAccessMode.RW),
 )
+
+fun Assistant.resolvedUsername(): String {
+    if (isPa) return "pa"
+    val raw = username.trim().removePrefix("@").ifBlank { name.trim() }
+        .lowercase()
+        .replace(Regex("[^a-z0-9_]+"), "_")
+        .trim('_')
+    return raw.ifBlank { "agent_${id.toString().take(6)}" }.take(24)
+}
 
 fun Assistant.agentVenvSlug(): String {
     val raw = name.trim().lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-')

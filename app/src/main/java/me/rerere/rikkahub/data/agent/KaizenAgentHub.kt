@@ -43,16 +43,31 @@ data class AgentTodoItem(
 )
 
 @Serializable
+data class ScheduledAgentTask(
+    val id: String = Uuid.random().toString(),
+    val title: String,
+    val targetUsername: String,
+    val instruction: String,
+    val scheduleSpec: String, // e.g. "daily 09:00", "every 2h", "2026-12-25 10:00"
+    val enabled: Boolean = true,
+    val createdByPa: Boolean = true,
+    val createdAtMillis: Long = System.currentTimeMillis(),
+    val lastRunAtMillis: Long? = null,
+)
+
+@Serializable
 private data class KaizenHubSnapshot(
     val groups: List<AgentGroup> = emptyList(),
     val activities: List<AgentActivityEvent> = emptyList(),
     val todos: List<AgentTodoItem> = emptyList(),
+    val scheduledTasks: List<ScheduledAgentTask> = emptyList(),
+    val conversationGroups: Map<String, String> = emptyMap(),
 )
 
 /**
- * Local-first multi-agent hub storing Group Chats, Agent-to-Agent DM activity transcripts
- * (surfaced via the inline "Chatted with N agents >" popup in both DMs and Group Chats),
- * and structured agent todos.
+ * Local-first multi-agent hub storing Group Chats, Conversation->Group bindings,
+ * Agent-to-Agent DM activity transcripts ("Chatted with N agents >"),
+ * PA scheduled agent delegations, and structured agent todos.
  */
 class KaizenAgentHub(
     private val context: Context,
@@ -70,6 +85,12 @@ class KaizenAgentHub(
 
     private val _todos = MutableStateFlow<List<AgentTodoItem>>(emptyList())
     val todos: StateFlow<List<AgentTodoItem>> = _todos.asStateFlow()
+
+    private val _scheduledTasks = MutableStateFlow<List<ScheduledAgentTask>>(emptyList())
+    val scheduledTasks: StateFlow<List<ScheduledAgentTask>> = _scheduledTasks.asStateFlow()
+
+    private val _conversationGroups = MutableStateFlow<Map<String, String>>(emptyMap())
+    val conversationGroups: StateFlow<Map<String, String>> = _conversationGroups.asStateFlow()
 
     init {
         loadFromDisk()
@@ -89,6 +110,22 @@ class KaizenAgentHub(
         return group
     }
 
+    fun bindConversationToGroup(conversationId: String, groupId: String) {
+        if (conversationId.isBlank() || groupId.isBlank()) return
+        synchronized(lock) {
+            _conversationGroups.value = _conversationGroups.value + (conversationId to groupId)
+            persistLocked()
+        }
+    }
+
+    fun groupForConversation(conversationId: String): AgentGroup? {
+        val groupId = _conversationGroups.value[conversationId] ?: return null
+        return _groups.value.firstOrNull { it.id == groupId }
+    }
+
+    fun conversationIdForGroup(groupId: String): String? =
+        _conversationGroups.value.entries.firstOrNull { it.value == groupId }?.key
+
     fun togglePinGroup(groupId: String) {
         synchronized(lock) {
             _groups.value = _groups.value.map {
@@ -101,8 +138,57 @@ class KaizenAgentHub(
     fun deleteGroup(groupId: String) {
         synchronized(lock) {
             _groups.value = _groups.value.filterNot { it.id == groupId }
+            _conversationGroups.value = _conversationGroups.value.filterValues { it != groupId }
             persistLocked()
         }
+    }
+
+    fun addScheduledTask(
+        title: String,
+        targetUsername: String,
+        instruction: String,
+        scheduleSpec: String,
+        createdByPa: Boolean = true,
+    ): ScheduledAgentTask {
+        val task = ScheduledAgentTask(
+            title = title.trim().ifBlank { "Scheduled Delegation" },
+            targetUsername = targetUsername.trim().removePrefix("@").lowercase(),
+            instruction = instruction.trim(),
+            scheduleSpec = scheduleSpec.trim().ifBlank { "daily 09:00" },
+            createdByPa = createdByPa,
+        )
+        synchronized(lock) {
+            _scheduledTasks.value = listOf(task) + _scheduledTasks.value
+            persistLocked()
+        }
+        return task
+    }
+
+    fun toggleScheduledTask(id: String): Boolean {
+        var found = false
+        synchronized(lock) {
+            _scheduledTasks.value = _scheduledTasks.value.map {
+                if (it.id == id) {
+                    found = true
+                    it.copy(enabled = !it.enabled)
+                } else it
+            }
+            if (found) persistLocked()
+        }
+        return found
+    }
+
+    fun deleteScheduledTask(id: String): Boolean {
+        var removed = false
+        synchronized(lock) {
+            val next = _scheduledTasks.value.filterNot { it.id == id }
+            removed = next.size != _scheduledTasks.value.size
+            if (removed) {
+                _scheduledTasks.value = next
+                persistLocked()
+            }
+        }
+        return removed
     }
 
     fun recordAgentActivity(
@@ -180,19 +266,21 @@ class KaizenAgentHub(
             _groups.value = snapshot.groups
             _activities.value = snapshot.activities
             _todos.value = snapshot.todos
+            _scheduledTasks.value = snapshot.scheduledTasks
+            _conversationGroups.value = snapshot.conversationGroups
         }
     }
 
     private fun persistLocked() {
         runCatching {
-            val payload = JsonInstant.encodeToString(
-                KaizenHubSnapshot(
-                    groups = _groups.value,
-                    activities = _activities.value,
-                    todos = _todos.value,
-                )
+            val snapshot = KaizenHubSnapshot(
+                groups = _groups.value,
+                activities = _activities.value,
+                todos = _todos.value,
+                scheduledTasks = _scheduledTasks.value,
+                conversationGroups = _conversationGroups.value,
             )
-            storeFile.writeText(payload)
+            storeFile.writeText(JsonInstant.encodeToString(snapshot))
         }
     }
 }

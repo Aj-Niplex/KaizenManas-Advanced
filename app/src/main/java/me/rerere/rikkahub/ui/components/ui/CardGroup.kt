@@ -2,7 +2,9 @@ package me.rerere.rikkahub.ui.components.ui
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -190,14 +192,15 @@ fun CardGroupIcon(
     Box(
         modifier = modifier
             .size(40.dp)
-            .background(animatedContainerColor, CircleShape),
+            .background(Color(0xFF1C1C22), CircleShape)
+            .border(1.dp, Color.White.copy(alpha = 0.10f), CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
-            modifier = Modifier.size(20.dp),
-            tint = animatedContentColor,
+            modifier = Modifier.size(19.dp),
+            tint = Color(0xFFF5F5F7),
         )
     }
 }
@@ -234,7 +237,8 @@ private fun CardGroupFormItem(
     Surface(
         modifier = item.modifier.fillMaxWidth(),
         shape = cardGroupItemShape(index, count),
-        color = CustomColors.listItemColors.containerColor,
+        color = Color(0xFF141416),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -291,18 +295,18 @@ private fun CardGroupListItem(
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
     )
 
+    val itemShape = RoundedCornerShape(
+        topStart = topCorner,
+        topEnd = topCorner,
+        bottomStart = bottomCorner,
+        bottomEnd = bottomCorner,
+    )
     ListItem(
         headlineContent = item.headlineContent ?: {},
         modifier = item.modifier
             .fillMaxWidth()
-            .clip(
-                RoundedCornerShape(
-                    topStart = topCorner,
-                    topEnd = topCorner,
-                    bottomStart = bottomCorner,
-                    bottomEnd = bottomCorner,
-                )
-            )
+            .clip(itemShape)
+            .border(1.dp, Color.White.copy(alpha = 0.08f), itemShape)
             .then(
                 if (item.onClick != null) {
                     Modifier.clickable(
@@ -316,7 +320,13 @@ private fun CardGroupListItem(
         supportingContent = item.supportingContent,
         leadingContent = item.leadingContent,
         trailingContent = item.trailingContent,
-        colors = item.colors ?: CustomColors.listItemColors,
+        colors = item.colors ?: androidx.compose.material3.ListItemDefaults.colors(
+            containerColor = Color(0xFF141416),
+            headlineColor = Color(0xFFF5F5F7),
+            supportingColor = Color(0xFF8E8E93),
+            overlineColor = Color(0xFF8E8E93),
+            trailingIconColor = Color(0xFF8E8E93),
+        ),
     )
 }
 

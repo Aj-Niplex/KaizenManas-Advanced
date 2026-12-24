@@ -98,8 +98,8 @@ private fun PermissionRequestCard(
         onClick = { permissionState.requestPermissions() },
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.tertiaryContainer,
-        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+        color = androidx.compose.ui.graphics.Color(0xFF141416),
+        contentColor = androidx.compose.ui.graphics.Color(0xFFF5F5F7),
     ) {
         Row(
             modifier = Modifier.padding(16.dp),

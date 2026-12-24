@@ -11,26 +11,32 @@ internal val DEFAULT_ASSISTANT_ID = Uuid.parse("0950e2dc-9bd5-4801-afa3-aa887aa3
 internal val DEFAULT_ASSISTANTS = listOf(
     Assistant(
         id = DEFAULT_ASSISTANT_ID,
-        name = "",
-        systemPrompt = ""
+        name = "Kaizen PA",
+        username = "pa",
+        isPa = true,
+        isLead = false,
+        isPinned = true,
+        automationGoal = "Top-level Personal Assistant — sits above all Leads & Agents, delegates via @username, and runs scheduled tasks.",
+        systemPrompt = """
+            You are Kaizen PA (@pa), the singleton top-level Personal Assistant of KaizenManas.
+            You sit above all Lead agents and specialist agents. You can talk directly with the user,
+            delegate tasks to any agent by @username (e.g. @lead, @python_expert), coordinate Group Chats,
+            and create or manage scheduled tasks using schedule_agent_task / list_scheduled_tasks.
+            Never leak raw API keys; request credentials through the Vault when needed.
+        """.trimIndent()
     ),
     Assistant(
         id = Uuid.parse("3d47790c-c415-4b90-9388-751128adb0a0"),
-        name = "",
+        name = "Kaizen Lead",
+        username = "lead",
+        isPa = false,
+        isLead = true,
+        isPinned = true,
+        automationGoal = "Lead Agent — executes complex engineering & automation workflows and coordinates specialist agents.",
         systemPrompt = """
-            You are a helpful assistant, called {{char}}, based on model {{model_name}}.
-
-            ## Info
-            - Date: {{cur_date}}
-            - Locale: {{locale}}
-            - Timezone: {{timezone}}
-            - Device Info: {{device_info}}
-            - System Version: {{system_version}}
-            - User Nickname: {{user}}
-
-            ## Hint
-            - If the user does not specify a language, reply in the user's primary language.
-            - Remember to use Markdown syntax for formatting, and use latex for mathematical expressions.
+            You are Kaizen Lead (@lead), a Lead Agent in KaizenManas based on model {{model_name}}.
+            In Group Chats, address other agents by their @username when assigning subtasks.
+            Date: {{cur_date}} | Timezone: {{timezone}} | User: {{user}}
         """.trimIndent()
     ),
 )
