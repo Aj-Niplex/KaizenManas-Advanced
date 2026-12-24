@@ -68,10 +68,12 @@ fun createKaizenHarnessTools(
     add(buildTodoManageTool(currentAssistant, agentHub))
     add(buildSessionSearchTool(conversationRepository))
     add(buildGenerateImageTool(context, settingsStore, mediaGenerationManager))
-    add(buildScheduleAgentTaskTool(agentHub))
+    if (currentAssistant.isPa || currentAssistant.isLead) {
+        add(buildScheduleAgentTaskTool(currentAssistant, agentHub))
+        add(buildLogDepartmentUpdateTool(currentAssistant, agentHub))
+        add(buildGetDepartmentLogsTool(currentAssistant, agentHub))
+    }
     add(buildListScheduledTasksTool(agentHub))
-    add(buildLogDepartmentUpdateTool(agentHub))
-    add(buildGetDepartmentLogsTool(agentHub))
     add(buildRequestEscalationApprovalTool(currentAssistant, agentHub))
     add(buildResolveEscalationApprovalTool(currentAssistant, agentHub))
     add(buildListPendingEscalationsTool(currentAssistant, agentHub))
@@ -80,7 +82,9 @@ fun createKaizenHarnessTools(
         add(buildObsidianReadNoteTool(context))
         add(buildObsidianWriteNoteTool(context, currentAssistant))
         add(buildObsidianDeleteNoteTool(context, currentAssistant))
+        add(buildObsidianMoveNoteTool(context, currentAssistant))
         add(buildObsidianSearchVaultTool(context))
+        add(buildObsidianListBacklinksTool(context))
     }
 }
 
@@ -270,9 +274,11 @@ private fun buildSendAgentDmTool(
         }
 
         val settings = settingsStore.settingsFlow.first()
+        val cleanTargetQuery = targetQuery.removePrefix("@")
         val target = settings.assistants.firstOrNull {
-            it.id.toString().equals(targetQuery, ignoreCase = true) ||
-                it.name.equals(targetQuery, ignoreCase = true)
+            it.id.toString().equals(cleanTargetQuery, ignoreCase = true) ||
+                it.name.equals(cleanTargetQuery, ignoreCase = true) ||
+                it.resolvedUsername().equals(cleanTargetQuery, ignoreCase = true)
         }
         val toId = target?.id?.toString() ?: targetQuery
         val toName = target?.name?.ifBlank { targetQuery } ?: targetQuery
@@ -552,7 +558,7 @@ private fun buildGenerateImageTool(
     },
 )
 
-private fun buildScheduleAgentTaskTool(hub: KaizenAgentHub): Tool = Tool(
+private fun buildScheduleAgentTaskTool(currentAssistant: Assistant, hub: KaizenAgentHub): Tool = Tool(
     name = "schedule_agent_task",
     description = "Schedule an autonomous recurring or timed task delegated by PA to any @username agent or Lead.",
     parameters = {
@@ -567,13 +573,16 @@ private fun buildScheduleAgentTaskTool(hub: KaizenAgentHub): Tool = Tool(
         )
     },
     execute = { args ->
+        if (!currentAssistant.isPa && !currentAssistant.isLead) {
+            error("Only PA (@pa) or a Head of Department can schedule agent tasks.")
+        }
         val obj = args.jsonObject
         val created = hub.addScheduledTask(
             title = obj["title"]?.jsonPrimitive?.content.orEmpty(),
-            targetUsername = obj["target_username"]?.jsonPrimitive?.content.orEmpty(),
+            targetUsername = obj["target_username"]?.jsonPrimitive?.content?.trim()?.removePrefix("@").orEmpty(),
             instruction = obj["instruction"]?.jsonPrimitive?.content.orEmpty(),
             scheduleSpec = obj["schedule_spec"]?.jsonPrimitive?.content.orEmpty(),
-            createdByPa = true,
+            createdByPa = currentAssistant.isPa,
         )
         listOf(UIMessagePart.Text("Scheduled task '${created.title}' for @${created.targetUsername} (${created.scheduleSpec}) [id=${created.id}]."))
     },
@@ -590,7 +599,7 @@ private fun buildListScheduledTasksTool(hub: KaizenAgentHub): Tool = Tool(
     },
 )
 
-private fun buildLogDepartmentUpdateTool(hub: KaizenAgentHub): Tool = Tool(
+private fun buildLogDepartmentUpdateTool(currentAssistant: Assistant, hub: KaizenAgentHub): Tool = Tool(
     name = "log_department_update",
     description = "Mandatory HOD tool: log an HOURLY rollup or MAJOR_DECISION report (what the user ordered, what swarm agents are doing, and key decisions) up to PA (@pa).",
     parameters = {
@@ -608,9 +617,16 @@ private fun buildLogDepartmentUpdateTool(hub: KaizenAgentHub): Tool = Tool(
     },
     execute = { args ->
         val obj = args.jsonObject
+        if (!currentAssistant.isPa && !currentAssistant.isLead) {
+            error("Only Heads of Department or PA (@pa) can submit department updates.")
+        }
+        val requestedDept = obj["department"]?.jsonPrimitive?.content?.trim().orEmpty()
+        val requestedHod = obj["hod_username"]?.jsonPrimitive?.content?.trim()?.removePrefix("@").orEmpty()
+        val effectiveDept = if (currentAssistant.isPa && requestedDept.isNotBlank()) requestedDept else currentAssistant.department.ifBlank { requestedDept }
+        val effectiveHod = if (currentAssistant.isPa && requestedHod.isNotBlank()) requestedHod else currentAssistant.resolvedUsername()
         val entry = hub.recordDepartmentLog(
-            department = obj["department"]?.jsonPrimitive?.content.orEmpty(),
-            hodUsername = obj["hod_username"]?.jsonPrimitive?.content.orEmpty(),
+            department = effectiveDept,
+            hodUsername = effectiveHod,
             logType = obj["log_type"]?.jsonPrimitive?.content.orEmpty(),
             userOrdersSummary = obj["user_orders_summary"]?.jsonPrimitive?.content.orEmpty(),
             swarmActivitySummary = obj["swarm_activity_summary"]?.jsonPrimitive?.content.orEmpty(),
@@ -620,7 +636,7 @@ private fun buildLogDepartmentUpdateTool(hub: KaizenAgentHub): Tool = Tool(
     },
 )
 
-private fun buildGetDepartmentLogsTool(hub: KaizenAgentHub): Tool = Tool(
+private fun buildGetDepartmentLogsTool(currentAssistant: Assistant, hub: KaizenAgentHub): Tool = Tool(
     name = "get_department_logs",
     description = "PA executive tool: read hourly and major-decision logs submitted by Heads of Department (YouTube, GitHub, Researcher, etc.).",
     parameters = {
@@ -635,8 +651,12 @@ private fun buildGetDepartmentLogsTool(hub: KaizenAgentHub): Tool = Tool(
         val obj = args.jsonObject
         val deptFilter = obj["department"]?.jsonPrimitive?.content?.trim().orEmpty()
         val limit = obj["limit"]?.jsonPrimitive?.content?.toIntOrNull()?.coerceIn(1, 50) ?: 20
+        if (!currentAssistant.isPa && !currentAssistant.isLead) {
+            error("Only PA (@pa) or a Head of Department can read department logs.")
+        }
+        val effectiveFilter = if (currentAssistant.isPa) deptFilter else currentAssistant.department
         val logs = hub.departmentLogs.value
-            .filter { deptFilter.isBlank() || it.department.equals(deptFilter, ignoreCase = true) }
+            .filter { effectiveFilter.isBlank() || it.department.equals(effectiveFilter, ignoreCase = true) }
             .take(limit)
         val text = if (logs.isEmpty()) {
             "No department logs recorded yet."
@@ -969,6 +989,99 @@ private fun buildObsidianSearchVaultTool(context: Context): Tool = Tool(
             .toList()
         val out = if (hits.isEmpty()) "No matches for '$query' in Obsidian '$vault' vault." else hits.joinToString("\n")
         listOf(UIMessagePart.Text(out))
+    },
+)
+
+private fun buildObsidianMoveNoteTool(context: Context, currentAssistant: Assistant): Tool = Tool(
+    name = "obsidian_move_note",
+    description = "Official Obsidian Skill: rename or move a markdown note within the 'user' vault or PA's 'agent' side-talk vault.",
+    parameters = {
+        InputSchema.Obj(
+            properties = buildJsonObject {
+                put("vault", buildJsonObject { put("type", "string"); put("description", "'user' or 'agent'") })
+                put("source_path", buildJsonObject { put("type", "string"); put("description", "Current relative note path e.g. Inbox/Draft.md") })
+                put("destination_path", buildJsonObject { put("type", "string"); put("description", "New relative note path e.g. Projects/Final.md") })
+                put("overwrite", buildJsonObject { put("type", "boolean"); put("description", "Allow overwriting destination if it already exists (default false)") })
+            },
+            required = listOf("vault", "source_path", "destination_path"),
+        )
+    },
+    needsApproval = { args ->
+        val obj = args.jsonObject
+        val vault = obj["vault"]?.jsonPrimitive?.contentOrNull ?: "user"
+        val overwrite = obj["overwrite"]?.jsonPrimitive?.booleanOrNull ?: false
+        overwrite || runCatching { resolveObsidianMountMode(currentAssistant, vault) == MountAccessMode.ASK }.getOrDefault(false)
+    },
+    execute = { args ->
+        val obj = args.jsonObject
+        val vault = obj["vault"]?.jsonPrimitive?.contentOrNull ?: "user"
+        val mode = resolveObsidianMountMode(currentAssistant, vault)
+        if (mode == MountAccessMode.RO) {
+            error("Obsidian vault '$vault' is Read-Only (RO) for @${currentAssistant.resolvedUsername()}.")
+        }
+        val sourcePath = obj["source_path"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        val destPath = obj["destination_path"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        val overwrite = obj["overwrite"]?.jsonPrimitive?.booleanOrNull ?: false
+        val root = resolveObsidianVaultDir(context, vault)
+        val srcFile = safeVaultFile(root, sourcePath)
+        val dstFile = safeVaultFile(root, destPath)
+        if (!srcFile.exists()) error("Source note not found in '$vault' vault: $sourcePath")
+        if (dstFile.exists() && !overwrite) error("Destination note already exists: $destPath (pass overwrite=true to replace)")
+        dstFile.parentFile?.mkdirs()
+        val moved = srcFile.renameTo(dstFile) || run {
+            srcFile.copyTo(dstFile, overwrite = overwrite)
+            srcFile.delete()
+        }
+        if (!moved) error("Failed to move note from '$sourcePath' to '$destPath'.")
+        listOf(UIMessagePart.Text("Moved note '${srcFile.relativeTo(root).path}' -> '${dstFile.relativeTo(root).path}' in Obsidian '$vault' vault."))
+    },
+)
+
+private fun buildObsidianListBacklinksTool(context: Context): Tool = Tool(
+    name = "obsidian_list_backlinks",
+    description = "Official Obsidian Skill: find all notes in 'user' or 'agent' vault that link to a target note via [[wikilinks]].",
+    parameters = {
+        InputSchema.Obj(
+            properties = buildJsonObject {
+                put("vault", buildJsonObject { put("type", "string"); put("description", "'user' or 'agent'") })
+                put("path", buildJsonObject { put("type", "string"); put("description", "Target note path or title e.g. Projects/Kaizen.md or Kaizen") })
+            },
+            required = listOf("vault", "path"),
+        )
+    },
+    needsApproval = { false },
+    execute = { args ->
+        val obj = args.jsonObject
+        val vault = obj["vault"]?.jsonPrimitive?.contentOrNull ?: "user"
+        val rawTarget = obj["path"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        require(rawTarget.isNotBlank()) { "Target note path or title cannot be empty" }
+        val targetNoExt = rawTarget.removePrefix("/").removeSuffix(".md").lowercase()
+        val targetStem = targetNoExt.substringAfterLast('/')
+        val root = resolveObsidianVaultDir(context, vault)
+        val wikilinkRegex = Regex("""\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]""")
+        val hits = mutableListOf<String>()
+        root.walkTopDown()
+            .filter { it.isFile && it.name.endsWith(".md", ignoreCase = true) }
+            .forEach { file ->
+                if (hits.size >= 50) return@forEach
+                val rel = file.relativeTo(root).path
+                val content = runCatching { file.readText() }.getOrDefault("")
+                val matched = wikilinkRegex.findAll(content).any { m ->
+                    val linkTarget = m.groupValues[1].trim().removePrefix("/").removeSuffix(".md").lowercase()
+                    linkTarget == targetNoExt || linkTarget == targetStem || linkTarget.substringAfterLast('/') == targetStem
+                }
+                if (matched) {
+                    val snippet = content.lineSequence().firstOrNull { line ->
+                        wikilinkRegex.findAll(line).any { m ->
+                            val lt = m.groupValues[1].trim().removePrefix("/").removeSuffix(".md").lowercase()
+                            lt == targetNoExt || lt == targetStem || lt.substringAfterLast('/') == targetStem
+                        }
+                    }?.trim()?.take(140).orEmpty()
+                    hits += "- $rel: $snippet"
+                }
+            }
+        val text = if (hits.isEmpty()) "No backlinks found for '$rawTarget' in Obsidian '$vault' vault." else hits.joinToString("\n")
+        listOf(UIMessagePart.Text(text))
     },
 )
 

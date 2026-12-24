@@ -14,6 +14,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.rememberScrollState
@@ -582,16 +583,16 @@ private fun SshConnectionCard(
 // Shell 状态标签，就绪和出错用不同的底色区分
 @Composable
 private fun ShellStatusBadge(status: String?) {
-    val colorScheme = MaterialTheme.colorScheme
-    val (containerColor, contentColor) = when (status) {
-        WorkspaceShellStatus.READY.name -> colorScheme.primaryContainer to colorScheme.onPrimaryContainer
-        WorkspaceShellStatus.BROKEN.name -> colorScheme.errorContainer to colorScheme.onErrorContainer
-        else -> colorScheme.secondaryContainer to colorScheme.onSecondaryContainer
+    val (containerColor, contentColor, borderColor) = when (status) {
+        WorkspaceShellStatus.READY.name -> Triple(Color(0xFF10B981).copy(alpha = 0.14f), Color(0xFF34D399), Color(0xFF10B981).copy(alpha = 0.28f))
+        WorkspaceShellStatus.BROKEN.name -> Triple(Color(0xFFEF4444).copy(alpha = 0.14f), Color(0xFFF87171), Color(0xFFEF4444).copy(alpha = 0.28f))
+        else -> Triple(Color(0xFF1E1E22), Color(0xFFD1D1D6), Color.White.copy(alpha = 0.10f))
     }
     Surface(
         shape = CircleShape,
         color = containerColor,
         contentColor = contentColor,
+        border = BorderStroke(1.dp, borderColor),
     ) {
         Text(
             text = status?.toShellStatusLabel() ?: "-",
@@ -785,6 +786,9 @@ private fun TransferResultDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = Color(0xFF141416),
+        titleContentColor = Color(0xFFF5F5F7),
+        textContentColor = Color(0xFFD1D1D6),
         title = { Text(title) },
         text = {
             Column(
@@ -792,7 +796,7 @@ private fun TransferResultDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(summary)
-                failures.forEach { Text("${it.name}: ${it.error.text()}") }
+                failures.forEach { Text("${it.name}: ${it.error.text()}", color = Color(0xFFF87171)) }
             }
         },
         confirmButton = {
@@ -1033,7 +1037,7 @@ private fun WorkspaceAreaSelector(
         selected = selected,
         onSelect = onSelected,
         // 直接放在页面背景上，用更深一档的底色才分得开
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+        containerColor = Color(0xFF141416),
     ) { area, isSelected ->
         ConnectedChoiceLabel(
             // 没有 Rootfs 的工作区 (如远程) 两个区域分别是工作目录和根目录
@@ -1319,8 +1323,9 @@ private fun ErrorCard(message: String) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.errorContainer,
-        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        color = Color(0xFF1A1112),
+        contentColor = Color(0xFFFCA5A5),
+        border = BorderStroke(1.dp, Color(0xFFEF4444).copy(alpha = 0.28f)),
     ) {
         Row(
             modifier = Modifier.padding(16.dp),

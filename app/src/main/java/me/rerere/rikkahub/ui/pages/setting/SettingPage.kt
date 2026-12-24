@@ -3,6 +3,7 @@ package me.rerere.rikkahub.ui.pages.setting
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,6 +38,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -409,8 +411,9 @@ private fun ProviderConfigWarningCard(onClick: () -> Unit) {
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.errorContainer,
-        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        color = Color(0xFF1A1112),
+        contentColor = Color(0xFFF5F5F7),
+        border = BorderStroke(1.dp, Color(0xFFEF4444).copy(alpha = 0.28f)),
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -423,14 +426,14 @@ private fun ProviderConfigWarningCard(onClick: () -> Unit) {
                 Box(
                     modifier = Modifier
                         .size(56.dp)
-                        .background(MaterialTheme.colorScheme.error, MaterialShapes.Cookie9Sided.toShape()),
+                        .background(Color(0xFFEF4444).copy(alpha = 0.16f), MaterialShapes.Cookie9Sided.toShape()),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = HugeIcons.Alert01,
                         contentDescription = null,
                         modifier = Modifier.size(28.dp),
-                        tint = MaterialTheme.colorScheme.onError,
+                        tint = Color(0xFFF87171),
                     )
                 }
                 Column(

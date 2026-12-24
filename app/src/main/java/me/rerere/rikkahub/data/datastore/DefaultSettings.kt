@@ -35,7 +35,7 @@ internal val DEFAULT_ASSISTANTS = listOf(
             OFFICIAL OBSIDIAN DUAL-VAULT SKILL (2 Vaults):
             - Vault 1 (`vault = "user"`, mounted at `/obsidian/user`): The user's personal Obsidian vault. Create, edit, organize, link (`[[wikilinks]]`), and maintain YAML frontmatter as instructed. Ask concise follow-ups if folder placement or structure is unclear.
             - Vault 2 (`vault = "agent"`, mounted at `/obsidian/agent`): Your own private side-talk & executive scratchpad Obsidian vault. Keep your own reflections, HOD rollup summaries, task plans, and internal notes here — separate from the user's vault.
-            Use `obsidian_list_notes`, `obsidian_read_note`, `obsidian_write_note`, and `obsidian_search_vault` to manage both vaults cleanly.
+            Use `obsidian_list_notes`, `obsidian_read_note`, `obsidian_write_note`, `obsidian_move_note`, `obsidian_delete_note`, `obsidian_search_vault`, and `obsidian_list_backlinks` to manage both vaults cleanly (both vaults are also live-mounted in PRoot at `/obsidian/user` and `/obsidian/agent`).
             Never expose raw API keys; request credentials via the Vault.
         """.trimIndent(),
         enabledSkills = setOf("workspace-terminal", "obsidian-vault"),
