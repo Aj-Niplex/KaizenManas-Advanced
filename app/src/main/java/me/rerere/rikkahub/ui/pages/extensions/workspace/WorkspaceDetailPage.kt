@@ -42,6 +42,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FloatingToolbarDefaults.ScreenOffset
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
@@ -66,6 +68,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -695,17 +698,56 @@ private fun InstallRootfsDialog(
     onConfirm: (String) -> Unit,
 ) {
     var url by rememberSaveable(workspace.id) { mutableStateOf(DEFAULT_ROOTFS_URL) }
+    val isKaizenMax = url.trim() == KAIZEN_MAX_ROOTFS_URL
+    val isStockUbuntu = url.trim() == STOCK_UBUNTU_ROOTFS_URL
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = Color(0xFF141416),
+        titleContentColor = Color(0xFFF5F5F7),
+        textContentColor = Color(0xFFD1D1D6),
         title = { Text(stringResource(R.string.workspace_detail_install_rootfs)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
                     text = stringResource(R.string.workspace_detail_install_rootfs_desc, workspace.name),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = Color(0xFF9A9AA3),
                 )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    FilterChip(
+                        selected = isKaizenMax,
+                        onClick = { url = KAIZEN_MAX_ROOTFS_URL },
+                        label = { Text("Kaizen Max 24.04", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = Color(0xFF1E1E22),
+                            selectedContainerColor = Color(0xFF2B2D3A),
+                            labelColor = Color(0xFFB5B5BE),
+                            selectedLabelColor = Color(0xFFFFFFFF),
+                        ),
+                    )
+                    FilterChip(
+                        selected = isStockUbuntu,
+                        onClick = { url = STOCK_UBUNTU_ROOTFS_URL },
+                        label = { Text("Stock Base", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = Color(0xFF1E1E22),
+                            selectedContainerColor = Color(0xFF2B2D3A),
+                            labelColor = Color(0xFFB5B5BE),
+                            selectedLabelColor = Color(0xFFFFFFFF),
+                        ),
+                    )
+                }
+                if (isKaizenMax) {
+                    Text(
+                        text = "Pre-loaded for Android PRoot: Python 3, uv, Node.js, Git, gh, rg, fd, jq, sqlite3, yt-dlp, ffmpeg, tmux, and PRoot apt/DNS fixes.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFF8E95B5),
+                    )
+                }
                 OutlinedTextField(
                     value = url,
                     onValueChange = { url = it },
@@ -1332,5 +1374,10 @@ internal fun String.toShellStatusLabel(): String = when (this) {
     else -> lowercase()
 }
 
-private const val DEFAULT_ROOTFS_URL =
+private const val KAIZEN_MAX_ROOTFS_URL =
+    "https://github.com/Aj-Niplex/kaizen-ubuntu-rootfs/releases/latest/download/kaizen-ubuntu-24.04-arm64-max.tar.gz"
+
+private const val STOCK_UBUNTU_ROOTFS_URL =
     "https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/ubuntu-base-24.04.3-base-arm64.tar.gz"
+
+private const val DEFAULT_ROOTFS_URL = KAIZEN_MAX_ROOTFS_URL
