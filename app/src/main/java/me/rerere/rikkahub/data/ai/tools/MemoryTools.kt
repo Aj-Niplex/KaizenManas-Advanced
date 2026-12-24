@@ -32,6 +32,33 @@ object MemoryToolNames {
     val WRITES = setOf(WRITE, STR_REPLACE, APPEND, DELETE)
 }
 
+const val SHARED_MEMORY_PREFIX = "/shared/"
+
+/** Returns true if [raw] targets the reserved read-only shared namespace. */
+fun isSharedMemoryPath(raw: String): Boolean {
+    val normalized = raw.trim().let { if (it.startsWith("/")) it else "/$it" }
+    return normalized == "/shared" || normalized.startsWith(SHARED_MEMORY_PREFIX)
+}
+
+/** Projects a DB path from `__global__` into the virtual `/shared/...` namespace. */
+fun toSharedMemoryPath(path: String): String =
+    "/shared${if (path.startsWith("/")) path else "/$path"}"
+
+/** Resolves a chat tool path to `(targetMemoryId, dbPath, isShared)`. */
+fun resolveMemoryTarget(
+    rawPath: String,
+    primaryMemoryId: String,
+    sharedMemoryId: String?,
+): Triple<String, String, Boolean> {
+    if (sharedMemoryId != null && isSharedMemoryPath(rawPath)) {
+        val inner = rawPath.trim().let { if (it.startsWith("/")) it else "/$it" }
+            .removePrefix("/shared")
+            .ifEmpty { "/" }
+        return Triple(sharedMemoryId, inner, true)
+    }
+    return Triple(primaryMemoryId, rawPath, false)
+}
+
 private const val MAX_READ_PATHS = 20
 
 private const val IF_VERSION_DESCRIPTION =
@@ -39,171 +66,233 @@ private const val IF_VERSION_DESCRIPTION =
 
 /**
  * 记忆库的读写工具，[assistantId] 决定操作哪个记忆库（助手自己的或全局的）。
- *
- * 何时读、何时写由 system prompt 里的记忆片段约束，这里只描述每个工具本身。
+ * 当 [sharedMemoryId] 非空且不同于 [assistantId] 时，模型还可以只读访问 `/shared/...` 下的全局共享用户记忆。
  */
 fun buildMemoryTools(
     repository: MemoryRepository,
     assistantId: String,
-): List<Tool> = listOf(
-    Tool(
-        name = MemoryToolNames.READ,
-        description = "Read one or more memory files. Returns each file's content and version.",
-        parameters = {
-            InputSchema.Obj(
-                properties = buildJsonObject {
-                    put("path", buildJsonObject {
-                        put("type", "array")
-                        put("items", buildJsonObject { put("type", "string") })
-                        put("maxItems", MAX_READ_PATHS)
-                        put("description", "Paths of the files to read, e.g. [\"/topics/food.md\"]")
-                    })
-                },
-                required = listOf("path")
-            )
-        },
-        execute = { args ->
-            // 有些模型只读一个文件时会直接传字符串
-            val paths = when (val path = args.jsonObject["path"]) {
-                is JsonArray -> path.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
-                is JsonPrimitive -> listOfNotNull(path.contentOrNull)
-                else -> emptyList()
-            }.take(MAX_READ_PATHS)
-            if (paths.isEmpty()) error("path is required")
+    sharedMemoryId: String? = null,
+): List<Tool> {
+    val effectiveSharedId = sharedMemoryId?.takeIf { it != assistantId }
 
-            val files = paths.associateWith { repository.getFile(assistantId, it) }
-            toolOutput {
-                put("files", buildJsonArray {
-                    files.values.filterNotNull().forEach { file ->
-                        add(buildJsonObject {
-                            put("path", file.path)
+    fun readOnlySharedRejection(path: String): List<UIMessagePart> =
+        MemoryWriteResult.Rejected(
+            "Refused: \"$path\" is in read-only shared user memory and cannot be modified by this agent. " +
+                "Write agent-specific notes without the /shared/ prefix, or ask the user to edit shared memory directly."
+        ).toToolOutput(path)
+
+    return listOf(
+        Tool(
+            name = MemoryToolNames.READ,
+            description = if (effectiveSharedId != null) {
+                "Read one or more memory files. Returns each file's content, version, and scope. " +
+                    "Prefix shared user memory paths with $SHARED_MEMORY_PREFIX (read-only)."
+            } else {
+                "Read one or more memory files. Returns each file's content and version."
+            },
+            parameters = {
+                InputSchema.Obj(
+                    properties = buildJsonObject {
+                        put("path", buildJsonObject {
+                            put("type", "array")
+                            put("items", buildJsonObject { put("type", "string") })
+                            put("maxItems", MAX_READ_PATHS)
+                            put(
+                                "description",
+                                if (effectiveSharedId != null) {
+                                    "Paths of the files to read, e.g. [\"/topics/project.md\", \"/shared/topics/food.md\"]"
+                                } else {
+                                    "Paths of the files to read, e.g. [\"/topics/food.md\"]"
+                                }
+                            )
+                        })
+                    },
+                    required = listOf("path")
+                )
+            },
+            execute = { args ->
+                // 有些模型只读一个文件时会直接传字符串
+                val paths = when (val path = args.jsonObject["path"]) {
+                    is JsonArray -> path.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+                    is JsonPrimitive -> listOfNotNull(path.contentOrNull)
+                    else -> emptyList()
+                }.take(MAX_READ_PATHS)
+                if (paths.isEmpty()) error("path is required")
+
+                val found = mutableListOf<JsonObject>()
+                val notFound = mutableListOf<String>()
+
+                paths.forEach { rawPath ->
+                    val (targetId, dbPath, isShared) =
+                        resolveMemoryTarget(rawPath, assistantId, effectiveSharedId)
+                    val file = repository.getFile(targetId, dbPath)
+                    if (file == null) {
+                        notFound += rawPath
+                    } else {
+                        found += buildJsonObject {
+                            put("path", if (isShared) toSharedMemoryPath(file.path) else file.path)
                             put("version", file.version)
+                            if (isShared) put("read_only", true)
                             put("content", file.content)
-                        })
+                        }
                     }
-                })
-                val notFound = files.filterValues { it == null }.keys
-                if (notFound.isNotEmpty()) {
-                    put("not_found", buildJsonArray { notFound.forEach { add(it) } })
+                }
+
+                toolOutput {
+                    put("files", buildJsonArray { found.forEach(::add) })
+                    if (notFound.isNotEmpty()) {
+                        put("not_found", buildJsonArray { notFound.forEach { add(it) } })
+                    }
                 }
             }
-        }
-    ),
-    Tool(
-        name = MemoryToolNames.WRITE,
-        description = """
-            Create a memory file or overwrite it entirely. content is the complete file; lines not included are removed.
-            if_version: pass "new" for a new file, or the version returned by the most recent read or write of an existing file.
-        """.trimIndent(),
-        parameters = {
-            InputSchema.Obj(
-                properties = buildJsonObject {
-                    put("path", stringSchema("Path of the file, e.g. /topics/food.md"))
-                    put("content", stringSchema("The complete file content"))
-                    put("if_version", stringSchema("\"new\" for a new file, otherwise the file's current version"))
-                },
-                required = listOf("path", "content", "if_version")
-            )
-        },
-        execute = { args ->
-            val path = args.string("path")
-            val content = args.string("content")
-            guarded(content) {
-                repository.writeFile(assistantId, path, content, args.string("if_version"))
-            }.toToolOutput(path)
-        }
-    ),
-    Tool(
-        name = MemoryToolNames.STR_REPLACE,
-        description = """
-            Replace the single occurrence of old_str in a memory file with new_str. An empty new_str deletes it.
-            Rejected when old_str matches zero or several places.
-        """.trimIndent(),
-        parameters = {
-            InputSchema.Obj(
-                properties = buildJsonObject {
-                    put("path", stringSchema("Path of the file"))
-                    put("old_str", stringSchema("Text to replace; must match exactly one place"))
-                    put("new_str", stringSchema("Replacement text; empty to delete"))
-                    put("if_version", stringSchema(IF_VERSION_DESCRIPTION))
-                },
-                required = listOf("path", "old_str", "new_str", "if_version")
-            )
-        },
-        execute = { args ->
-            val path = args.string("path")
-            val newStr = args.string("new_str")
-            guarded(newStr) {
-                repository.replaceInFile(assistantId, path, args.string("old_str"), newStr, args.string("if_version"))
-            }.toToolOutput(path)
-        }
-    ),
-    Tool(
-        name = MemoryToolNames.APPEND,
-        description = "Append one line to the end of a memory file.",
-        parameters = {
-            InputSchema.Obj(
-                properties = buildJsonObject {
-                    put("path", stringSchema("Path of the file"))
-                    put("content", stringSchema("The line to append"))
-                    put("if_version", stringSchema(IF_VERSION_DESCRIPTION))
-                },
-                required = listOf("path", "content", "if_version")
-            )
-        },
-        execute = { args ->
-            val path = args.string("path")
-            val content = args.string("content")
-            if (content.isBlank()) error("content must not be blank")
-            guarded(content) {
-                repository.appendToFile(assistantId, path, content, args.string("if_version"))
-            }.toToolOutput(path)
-        }
-    ),
-    Tool(
-        name = MemoryToolNames.DELETE,
-        description = "Delete an entire memory file. Only use when the user explicitly asks to forget a whole topic.",
-        parameters = {
-            InputSchema.Obj(
-                properties = buildJsonObject {
-                    put("path", stringSchema("Path of the file"))
-                    put("if_version", stringSchema(IF_VERSION_DESCRIPTION))
-                },
-                required = listOf("path", "if_version")
-            )
-        },
-        execute = { args ->
-            val path = args.string("path")
-            repository.deleteFile(assistantId, path, args.string("if_version")).toToolOutput(path)
-        }
-    ),
-    Tool(
-        name = MemoryToolNames.LIST,
-        description = "List memory files (path, size, update time), optionally filtered by path prefix.",
-        parameters = {
-            InputSchema.Obj(
-                properties = buildJsonObject {
-                    put("path_prefix", stringSchema("Only list files whose path starts with this, e.g. /people/"))
+        ),
+        Tool(
+            name = MemoryToolNames.WRITE,
+            description = buildString {
+                appendLine("Create a memory file or overwrite it entirely. content is the complete file; lines not included are removed.")
+                append("if_version: pass \"new\" for a new file, or the version returned by the most recent read or write of an existing file.")
+                if (effectiveSharedId != null) {
+                    append(" Paths under $SHARED_MEMORY_PREFIX are read-only.")
                 }
-            )
-        },
-        execute = { args ->
-            val prefix = (args.jsonObject["path_prefix"] as? JsonPrimitive)?.contentOrNull.orEmpty()
-            val files = repository.getFiles(assistantId).filter { it.path.startsWith(prefix) }
-            toolOutput {
-                put("files", buildJsonArray {
-                    files.forEach { file ->
-                        add(buildJsonObject {
-                            put("path", file.path)
-                            put("size", file.content.toByteArray().size)
-                            put("updated_at", Instant.ofEpochMilli(file.updatedAt).toString())
-                        })
-                    }
-                })
+            },
+            parameters = {
+                InputSchema.Obj(
+                    properties = buildJsonObject {
+                        put("path", stringSchema("Path of the file, e.g. /topics/food.md"))
+                        put("content", stringSchema("The complete file content"))
+                        put("if_version", stringSchema("\"new\" for a new file, otherwise the file's current version"))
+                    },
+                    required = listOf("path", "content", "if_version")
+                )
+            },
+            execute = { args ->
+                val path = args.string("path")
+                if (effectiveSharedId != null && isSharedMemoryPath(path)) {
+                    return@Tool readOnlySharedRejection(path)
+                }
+                val content = args.string("content")
+                guarded(content) {
+                    repository.writeFile(assistantId, path, content, args.string("if_version"))
+                }.toToolOutput(path)
             }
-        }
-    ),
-)
+        ),
+        Tool(
+            name = MemoryToolNames.STR_REPLACE,
+            description = """
+                Replace the single occurrence of old_str in a memory file with new_str. An empty new_str deletes it.
+                Rejected when old_str matches zero or several places.
+            """.trimIndent(),
+            parameters = {
+                InputSchema.Obj(
+                    properties = buildJsonObject {
+                        put("path", stringSchema("Path of the file"))
+                        put("old_str", stringSchema("Text to replace; must match exactly one place"))
+                        put("new_str", stringSchema("Replacement text; empty to delete"))
+                        put("if_version", stringSchema(IF_VERSION_DESCRIPTION))
+                    },
+                    required = listOf("path", "old_str", "new_str", "if_version")
+                )
+            },
+            execute = { args ->
+                val path = args.string("path")
+                if (effectiveSharedId != null && isSharedMemoryPath(path)) {
+                    return@Tool readOnlySharedRejection(path)
+                }
+                val newStr = args.string("new_str")
+                guarded(newStr) {
+                    repository.replaceInFile(assistantId, path, args.string("old_str"), newStr, args.string("if_version"))
+                }.toToolOutput(path)
+            }
+        ),
+        Tool(
+            name = MemoryToolNames.APPEND,
+            description = "Append one line to the end of a memory file.",
+            parameters = {
+                InputSchema.Obj(
+                    properties = buildJsonObject {
+                        put("path", stringSchema("Path of the file"))
+                        put("content", stringSchema("The line to append"))
+                        put("if_version", stringSchema(IF_VERSION_DESCRIPTION))
+                    },
+                    required = listOf("path", "content", "if_version")
+                )
+            },
+            execute = { args ->
+                val path = args.string("path")
+                if (effectiveSharedId != null && isSharedMemoryPath(path)) {
+                    return@Tool readOnlySharedRejection(path)
+                }
+                val content = args.string("content")
+                if (content.isBlank()) error("content must not be blank")
+                guarded(content) {
+                    repository.appendToFile(assistantId, path, content, args.string("if_version"))
+                }.toToolOutput(path)
+            }
+        ),
+        Tool(
+            name = MemoryToolNames.DELETE,
+            description = "Delete an entire memory file. Only use when the user explicitly asks to forget a whole topic.",
+            parameters = {
+                InputSchema.Obj(
+                    properties = buildJsonObject {
+                        put("path", stringSchema("Path of the file"))
+                        put("if_version", stringSchema(IF_VERSION_DESCRIPTION))
+                    },
+                    required = listOf("path", "if_version")
+                )
+            },
+            execute = { args ->
+                val path = args.string("path")
+                if (effectiveSharedId != null && isSharedMemoryPath(path)) {
+                    return@Tool readOnlySharedRejection(path)
+                }
+                repository.deleteFile(assistantId, path, args.string("if_version")).toToolOutput(path)
+            }
+        ),
+        Tool(
+            name = MemoryToolNames.LIST,
+            description = if (effectiveSharedId != null) {
+                "List memory files (path, size, update time), optionally filtered by path prefix. " +
+                    "Read-only shared user memory files appear under $SHARED_MEMORY_PREFIX."
+            } else {
+                "List memory files (path, size, update time), optionally filtered by path prefix."
+            },
+            parameters = {
+                InputSchema.Obj(
+                    properties = buildJsonObject {
+                        put("path_prefix", stringSchema("Only list files whose path starts with this, e.g. /people/"))
+                    }
+                )
+            },
+            execute = { args ->
+                val prefix = (args.jsonObject["path_prefix"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+                val agentFiles = repository.getFiles(assistantId)
+                    .filter { it.path.startsWith(prefix) }
+                    .map { it to false }
+                val sharedFiles = if (effectiveSharedId != null) {
+                    repository.getFiles(effectiveSharedId)
+                        .map { it.copy(path = toSharedMemoryPath(it.path)) }
+                        .filter { it.path.startsWith(prefix) }
+                        .map { it to true }
+                } else {
+                    emptyList()
+                }
+                toolOutput {
+                    put("files", buildJsonArray {
+                        (agentFiles + sharedFiles).forEach { (file, isShared) ->
+                            add(buildJsonObject {
+                                put("path", file.path)
+                                put("size", file.content.toByteArray().size)
+                                put("updated_at", Instant.ofEpochMilli(file.updatedAt).toString())
+                                if (isShared) put("read_only", true)
+                            })
+                        }
+                    })
+                }
+            }
+        ),
+    )
+}
 
 /** 这次工具调用成功改动的记忆文件路径；不是写工具、还没执行或写入被拒绝时返回 null */
 fun UIMessagePart.Tool.memoryWritePath(): String? {
@@ -250,18 +339,10 @@ private fun MemoryWriteResult.toToolOutput(path: String): List<UIMessagePart> = 
 
 private fun JsonObjectBuilder.putConflict(path: String, current: MemoryFile?) {
     if (current == null) {
-        put(
-            "error",
-            "$path does not exist. Create it with ${MemoryToolNames.WRITE} and " +
-                "if_version=\"${MemoryRepository.NEW_FILE_VERSION}\"."
-        )
-        return
+        put("error", "conflict: $path does not exist anymore; use if_version=\"new\" to create it")
+    } else {
+        put("error", "conflict: $path was modified since you last read it")
+        put("current_version", current.version)
+        put("current_content", current.content)
     }
-    put(
-        "error",
-        "Version conflict: $path already exists or has changed since you read it. " +
-            "Merge your change into current_content and retry with current_version."
-    )
-    put("current_version", current.version)
-    put("current_content", current.content)
 }

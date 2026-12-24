@@ -165,16 +165,59 @@ internal fun buildMemoryConsolidationPrompt(fullReview: Boolean): String = build
 }
 
 /** 主对话 system prompt 里的记忆片段：全文注入 profile 和 preferences，其余文件只给清单 */
-internal fun buildMemoryPrompt(files: List<MemoryFile>): String = buildString {
+private val SHARED_MEMORY_RULES = """
+    ## Shared user memory (read-only)
+
+    - The <shared_memory> block above contains user-level facts shared across all assistants.
+    - When reading files from <shared_memory_listing> via memory_read, use their `/shared/...` path (e.g. `/shared/topics/food.md`).
+    - Shared memory is strictly read-only in this conversation. Never write, append, replace, or delete any `/shared/...` path.
+    - Do not duplicate stable facts that already exist in <shared_memory> into your own agent memory. Only store facts specific to this assistant's context without the `/shared/` prefix.
+""".trimIndent()
+
+internal fun buildMemoryPrompt(
+    files: List<MemoryFile>,
+    sharedFiles: List<MemoryFile> = emptyList(),
+): String = buildString {
     appendLine("<memory_system>")
     appendLine(MEMORY_SYSTEM_INTRO)
     appendLine()
     appendMemoryState(files)
+    if (sharedFiles.isNotEmpty()) {
+        appendLine()
+        appendSharedMemoryState(sharedFiles)
+    }
     appendLine()
     appendLine(MEMORY_SYSTEM_RULES)
+    if (sharedFiles.isNotEmpty()) {
+        appendLine()
+        appendLine(SHARED_MEMORY_RULES)
+    }
     appendLine("</memory_system>")
     appendLine()
     appendLine(MEMORY_FORMAT_PROMPT)
+}
+
+private fun StringBuilder.appendSharedMemoryState(sharedFiles: List<MemoryFile>) {
+    appendLine("<shared_memory read_only=\"true\">")
+    sharedFiles.find { it.path == MemoryFile.PROFILE_PATH }?.let {
+        appendPinnedFile("shared_profile", it)
+        appendLine()
+    }
+    sharedFiles.find { it.path == MemoryFile.PREFERENCES_PATH }?.let {
+        appendPinnedFile("shared_preferences", it)
+        appendLine()
+    }
+    val listed = sharedFiles.filter {
+        it.path != MemoryFile.PROFILE_PATH && it.path != MemoryFile.PREFERENCES_PATH
+    }
+    if (listed.isNotEmpty()) {
+        appendLine("<shared_memory_listing>")
+        listed.forEach { file ->
+            appendLine(file.toListingLine(displayPath = "/shared${file.path}"))
+        }
+        appendLine("</shared_memory_listing>")
+    }
+    appendLine("</shared_memory>")
 }
 
 /** 一个对话里交给整理器的部分，消息已经转成文本 */
@@ -231,8 +274,8 @@ private fun StringBuilder.appendPinnedFile(tag: String, file: MemoryFile?) {
     appendLine("</$tag>")
 }
 
-private fun MemoryFile.toListingLine(): String = buildString {
-    append(path)
+private fun MemoryFile.toListingLine(displayPath: String = path): String = buildString {
+    append(displayPath)
     append(" | ")
     append(description.ifEmpty { "(no description)" })
     if (aliases.isNotEmpty()) {

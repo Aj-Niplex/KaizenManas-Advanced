@@ -1,6 +1,7 @@
 package me.rerere.rikkahub.data.ai
 
 import android.content.Context
+import me.rerere.ai.core.ReasoningLevel
 import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.ProviderManager
 import me.rerere.ai.provider.ProviderSetting
@@ -9,7 +10,9 @@ import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.data.datastore.findModelById
 import me.rerere.rikkahub.data.datastore.findProvider
+import me.rerere.rikkahub.data.model.ChatSuggestion
 import me.rerere.rikkahub.data.model.Conversation
+import me.rerere.rikkahub.data.model.getChatModelOf
 import me.rerere.rikkahub.utils.applyPlaceholders
 import java.util.Locale
 
@@ -26,43 +29,74 @@ class ConversationMetaGenerator(
         val provider = model.findProvider(settings.providers)
             ?: throw IllegalStateException(context.getString(R.string.error_fast_model_provider_not_found))
         return generate(
-            settings,
-            model,
-            provider,
-            conversation,
-            settings.titlePrompt,
+            model = model,
+            provider = provider,
+            reasoningLevel = settings.fastModelReasoningLevel,
+            conversation = conversation,
+            prompt = settings.titlePrompt,
             recentMessages = 4,
-            UsageSource.TITLE
-        )
-            .trim()
+            maxMessageLength = 500,
+            source = UsageSource.TITLE,
+        ).trim()
     }
 
-    /** 没有配置快速模型时返回 null */
+    /** 优先使用快速模型；快速模型未配置或不可用时回退到当前会话的聊天模型 */
     suspend fun generateSuggestions(settings: Settings, conversation: Conversation): List<String>? {
-        val model = settings.findModelById(settings.fastModelId) ?: return null
-        val provider = model.findProvider(settings.providers) ?: return null
-        return generate(
-            settings,
-            model,
-            provider,
-            conversation,
-            settings.suggestionPrompt,
+        val (model, provider, reasoningLevel) = resolveSuggestionTarget(settings, conversation)
+            ?: return null
+        val raw = generate(
+            model = model,
+            provider = provider,
+            reasoningLevel = reasoningLevel,
+            conversation = conversation,
+            prompt = settings.suggestionPrompt,
             recentMessages = 8,
-            UsageSource.SUGGESTION,
+            maxMessageLength = 1200,
+            source = UsageSource.SUGGESTION,
         )
-            .split("\n")
-            .map { it.trim() }
-            .filter { it.isNotBlank() }
-            .take(10)
+        return ChatSuggestion.parseModelOutput(raw)
+            .map { it.encode() }
+    }
+
+    private data class GenerationTarget(
+        val model: Model,
+        val provider: ProviderSetting,
+        val reasoningLevel: ReasoningLevel,
+    )
+
+    private fun resolveSuggestionTarget(
+        settings: Settings,
+        conversation: Conversation,
+    ): GenerationTarget? {
+        val fastModel = settings.findModelById(settings.fastModelId)
+        val fastProvider = fastModel?.findProvider(settings.providers)
+        if (fastModel != null && fastProvider != null) {
+            return GenerationTarget(
+                model = fastModel,
+                provider = fastProvider,
+                reasoningLevel = settings.fastModelReasoningLevel,
+            )
+        }
+        val chatModel = settings.getChatModelOf(conversation)
+        val chatProvider = chatModel?.findProvider(settings.providers)
+        if (chatModel != null && chatProvider != null) {
+            return GenerationTarget(
+                model = chatModel,
+                provider = chatProvider,
+                reasoningLevel = ReasoningLevel.AUTO,
+            )
+        }
+        return null
     }
 
     private suspend fun generate(
-        settings: Settings,
         model: Model,
         provider: ProviderSetting,
+        reasoningLevel: ReasoningLevel,
         conversation: Conversation,
         prompt: String,
         recentMessages: Int,
+        maxMessageLength: Int,
         source: UsageSource,
     ): String {
         val result = usageRecorder.wrap(
@@ -75,11 +109,12 @@ class ConversationMetaGenerator(
                     prompt.applyPlaceholders(
                         "locale" to Locale.getDefault().displayName,
                         "content" to conversation.currentMessages
-                            .takeLast(recentMessages).joinToString("\n\n") { it.summaryAsText(maxLength = 500) },
+                            .takeLast(recentMessages)
+                            .joinToString("\n\n") { it.summaryAsText(maxLength = maxMessageLength) },
                     )
                 ),
             ),
-            params = backgroundTextGenerationParams(model, conversation.id, settings.fastModelReasoningLevel),
+            params = backgroundTextGenerationParams(model, conversation.id, reasoningLevel),
         )
         return result.message.toText()
     }

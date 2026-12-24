@@ -80,6 +80,7 @@ import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.data.datastore.findProvider
 import me.rerere.rikkahub.data.datastore.getSelectedASRProvider
 import me.rerere.rikkahub.data.model.Assistant
+import me.rerere.rikkahub.data.model.ChatSuggestion
 import me.rerere.rikkahub.data.model.Conversation
 import me.rerere.rikkahub.data.repository.WorkspaceRepository
 import me.rerere.rikkahub.service.BackgroundShellStatus
@@ -401,11 +402,19 @@ private fun ChatPageContent(
                         onDismiss = { showBackgroundTasks = false },
                     )
                 }
+                val ghostSuggestion = remember(conversation.chatSuggestions) {
+                    val decoded = conversation.chatSuggestions.map { ChatSuggestion.decode(it) }
+                    when {
+                        decoded.size >= 3 -> decoded[2].prompt
+                        else -> decoded.lastOrNull()?.prompt
+                    }
+                }
                 ChatInput(
                     onStartVoiceMode = onStartVoiceMode,
                     voiceState = voiceState,
                     onStopVoiceMode = vm.voiceSession::stop,
                     state = inputState,
+                    ghostSuggestion = ghostSuggestion,
                     messageQueue = messageQueue,
                     onRemoveQueuedMessage = vm::removeQueuedMessage,
                     onBeginEditQueuedMessage = vm::beginEditQueuedMessage,

@@ -3,7 +3,10 @@ package me.rerere.rikkahub.ui.pages.chat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.ui.text.style.TextOverflow
+import me.rerere.rikkahub.data.model.ChatSuggestion
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,26 +49,40 @@ internal fun ChatSuggestionsRow(
     conversation: Conversation,
     onClickSuggestion: (String) -> Unit
 ) {
+    val decoded = conversation.chatSuggestions.map { ChatSuggestion.decode(it) }
+    // Show indices 0..1 as tappable chips when 3+ exist (index 2 is shown as ghost text in ChatInput).
+    // When 1..2 exist, reserve the last item for ghost text so nothing is duplicated.
+    val chipSuggestions = if (decoded.size >= 3) {
+        decoded.take(2)
+    } else {
+        decoded.dropLast(1)
+    }
+    if (chipSuggestions.isEmpty()) return
+
     LazyRow(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        items(conversation.chatSuggestions) { suggestion ->
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .clickable {
-                        onClickSuggestion(suggestion)
-                    }
-                    .background(MaterialTheme.colorScheme.surfaceColorAtElevation(2.dp))
-                    .padding(vertical = 4.dp, horizontal = 8.dp),
+        items(chipSuggestions) { suggestion ->
+            Surface(
+                onClick = { onClickSuggestion(suggestion.prompt) },
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                ),
             ) {
                 Text(
-                    text = suggestion,
-                    style = MaterialTheme.typography.bodySmall
+                    text = suggestion.label,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                 )
             }
         }

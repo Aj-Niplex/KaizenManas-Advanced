@@ -70,6 +70,7 @@ import me.rerere.hugeicons.stroke.VolumeHigh
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.Screen
 import me.rerere.rikkahub.data.ai.tools.MemoryToolNames
+import me.rerere.rikkahub.data.ai.tools.resolveMemoryTarget
 import me.rerere.rikkahub.data.event.AppEvent
 import me.rerere.rikkahub.data.event.AppEventBus
 import me.rerere.rikkahub.data.repository.MemoryRepository
@@ -127,7 +128,12 @@ class MemoryFileToolUI(override val toolName: String) : ToolUIRenderer {
                     modifier = Modifier
                         .clip(MaterialTheme.shapes.small)
                         .clickable(enabled = memoryId != null) {
-                            memoryId?.let { navController.navigate(Screen.MemoryFile(it, path)) }
+                            val assistant = context.assistant
+                            if (memoryId != null && assistant != null) {
+                                val sharedId = MemoryRepository.GLOBAL_MEMORY_ID.takeUnless { assistant.useGlobalMemory }
+                                val (targetId, dbPath, _) = resolveMemoryTarget(path, memoryId, sharedId)
+                                navController.navigate(Screen.MemoryFile(targetId, dbPath))
+                            }
                         }
                         .padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,

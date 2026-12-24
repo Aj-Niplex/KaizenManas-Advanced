@@ -1,16 +1,15 @@
 package me.rerere.rikkahub.ui.pages.assistant.detail
 
+import android.net.Uri
 import android.text.format.DateUtils
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
-import me.rerere.hugeicons.HugeIcons
-import me.rerere.hugeicons.stroke.Add01
-import me.rerere.hugeicons.stroke.Brain02
-import me.rerere.hugeicons.stroke.Delete01
-import me.rerere.hugeicons.stroke.Settings03
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -23,10 +22,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeFlexibleTopAppBar
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -38,15 +40,24 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastForEach
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
+import me.rerere.hugeicons.HugeIcons
+import me.rerere.hugeicons.stroke.Add01
+import me.rerere.hugeicons.stroke.Brain02
+import me.rerere.hugeicons.stroke.Delete01
+import me.rerere.hugeicons.stroke.FileImport
+import me.rerere.hugeicons.stroke.Settings03
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.Screen
 import me.rerere.rikkahub.data.ai.MemoryConsolidationStatus
@@ -54,7 +65,7 @@ import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.model.MemoryFile
 import me.rerere.rikkahub.data.model.groupByDirectory
 import me.rerere.rikkahub.data.model.memoryTitleOf
-import kotlinx.coroutines.launch
+import me.rerere.rikkahub.data.repository.MemoryZipImporter
 import me.rerere.rikkahub.ui.components.ai.ExtensionEmptyState
 import me.rerere.rikkahub.ui.components.nav.BackButton
 import me.rerere.rikkahub.ui.components.ui.CardGroup
@@ -64,9 +75,11 @@ import me.rerere.rikkahub.ui.components.ui.PagerTab
 import me.rerere.rikkahub.ui.components.ui.PagerTabs
 import me.rerere.rikkahub.ui.components.ui.switchItem
 import me.rerere.rikkahub.ui.context.LocalNavController
+import me.rerere.rikkahub.ui.context.LocalToaster
 import me.rerere.rikkahub.ui.pages.memory.resultText
 import me.rerere.rikkahub.ui.theme.CustomColors
 import me.rerere.ui.components.RikkaConfirmDialog
+import me.rerere.ui.toast.ToastType
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
 import kotlin.time.Duration
@@ -93,11 +106,152 @@ fun AssistantMemoryPage(id: String) {
     )
     val assistant by vm.assistant.collectAsStateWithLifecycle()
     val memories by vm.memories.collectAsStateWithLifecycle()
+    val sharedMemories by vm.sharedMemories.collectAsStateWithLifecycle()
+    val agentMemories by vm.agentMemories.collectAsStateWithLifecycle()
+    val activeScope by vm.activeMemoryScope.collectAsStateWithLifecycle()
+    val importingMemory by vm.importingMemory.collectAsStateWithLifecycle()
     val consolidation by vm.memoryConsolidation.collectAsStateWithLifecycle()
     val navController = LocalNavController.current
+    val toaster = LocalToaster.current
+    val context = LocalContext.current
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val pagerState = rememberPagerState { MemoryTab.entries.size }
     val scope = rememberCoroutineScope()
+
+    var pendingImportUri by remember { mutableStateOf<Uri?>(null) }
+    var pendingImportName by remember { mutableStateOf<String?>(null) }
+    var importTargetScope by remember { mutableStateOf(MemoryScope.SHARED) }
+
+    val openDocumentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            pendingImportUri = uri
+            pendingImportName = MemoryZipImporter.queryDisplayName(context.contentResolver, uri)
+                ?: uri.lastPathSegment
+                ?: "archive.zip"
+            importTargetScope = activeScope
+        }
+    }
+
+    fun launchZipPicker() {
+        openDocumentLauncher.launch(
+            arrayOf(
+                "application/zip",
+                "application/x-zip-compressed",
+                "application/octet-stream",
+                "text/markdown",
+                "text/plain",
+                "application/json",
+                "*/*",
+            )
+        )
+    }
+
+    if (pendingImportUri != null) {
+        AlertDialog(
+            onDismissRequest = {
+                if (!importingMemory) {
+                    pendingImportUri = null
+                }
+            },
+            title = { Text(stringResource(R.string.assistant_page_memory_import_dialog_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = stringResource(
+                            R.string.assistant_page_memory_import_dialog_desc,
+                            pendingImportName.orEmpty(),
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(
+                            selected = importTargetScope == MemoryScope.SHARED,
+                            onClick = { importTargetScope = MemoryScope.SHARED },
+                        )
+                        Text(
+                            text = stringResource(R.string.assistant_page_memory_import_target_shared),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(
+                            selected = importTargetScope == MemoryScope.AGENT,
+                            onClick = { importTargetScope = MemoryScope.AGENT },
+                        )
+                        Text(
+                            text = stringResource(R.string.assistant_page_memory_import_target_agent),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !importingMemory,
+                    onClick = {
+                        val uri = pendingImportUri ?: return@TextButton
+                        val name = pendingImportName
+                        val target = importTargetScope
+                        pendingImportUri = null
+                        vm.importMemoryZip(
+                            contentResolver = context.contentResolver,
+                            uri = uri,
+                            targetScope = target,
+                            displayNameHint = name,
+                        ) { result ->
+                            when {
+                                result.imported > 0 -> {
+                                    toaster.show(
+                                        context.getString(
+                                            R.string.assistant_page_memory_import_success,
+                                            result.imported,
+                                            result.skipped,
+                                        ),
+                                        type = ToastType.Success,
+                                    )
+                                }
+
+                                result.errors.isNotEmpty() -> {
+                                    toaster.show(
+                                        context.getString(
+                                            R.string.assistant_page_memory_import_failed,
+                                            result.errors.first(),
+                                        ),
+                                        type = ToastType.Error,
+                                    )
+                                }
+
+                                else -> {
+                                    toaster.show(
+                                        context.getString(R.string.assistant_page_memory_import_empty),
+                                        type = ToastType.Warning,
+                                    )
+                                }
+                            }
+                        }
+                    },
+                ) {
+                    Text(stringResource(R.string.confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !importingMemory,
+                    onClick = { pendingImportUri = null },
+                ) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
 
     Scaffold(
         topBar = {
@@ -110,6 +264,15 @@ fun AssistantMemoryPage(id: String) {
                 },
                 actions = {
                     if (MemoryTab.entries[pagerState.currentPage] == MemoryTab.FILES) {
+                        IconButton(
+                            enabled = !importingMemory,
+                            onClick = { launchZipPicker() },
+                        ) {
+                            Icon(
+                                HugeIcons.FileImport,
+                                contentDescription = stringResource(R.string.assistant_page_memory_import_zip),
+                            )
+                        }
                         IconButton(onClick = { navController.navigate(Screen.MemoryFile(vm.memoryId, null)) }) {
                             Icon(HugeIcons.Add01, contentDescription = stringResource(R.string.add))
                         }
@@ -134,6 +297,14 @@ fun AssistantMemoryPage(id: String) {
                 contentPadding = PaddingValues(horizontal = 16.dp),
             )
 
+            if (importingMemory) {
+                LinearProgressIndicator(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            }
+
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier
@@ -143,10 +314,15 @@ fun AssistantMemoryPage(id: String) {
                 when (MemoryTab.entries[page]) {
                     MemoryTab.FILES -> MemoryFilesTab(
                         memories = memories,
+                        activeScope = activeScope,
+                        sharedCount = sharedMemories.size,
+                        agentCount = agentMemories.size,
+                        onSelectScope = { vm.switchMemoryScope(it) },
                         consolidation = consolidation.takeIf { assistant.enableMemory },
                         onOrganizeMemory = { vm.organizeMemory() },
                         onOpenMemory = { path -> navController.navigate(Screen.MemoryFile(vm.memoryId, path)) },
                         onDeleteMemory = { vm.deleteMemory(it) },
+                        onImportZip = { launchZipPicker() },
                         onOpenSettings = {
                             scope.launch { pagerState.animateScrollToPage(MemoryTab.SETTINGS.ordinal) }
                         },
@@ -305,13 +481,60 @@ private fun MemorySettingsTab(
 }
 
 @Composable
+private fun MemoryScopeSwitcher(
+    activeScope: MemoryScope,
+    sharedCount: Int,
+    agentCount: Int,
+    onSelectScope: (MemoryScope) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            FilterChip(
+                selected = activeScope == MemoryScope.SHARED,
+                onClick = { onSelectScope(MemoryScope.SHARED) },
+                label = {
+                    Text(stringResource(R.string.assistant_page_memory_scope_shared, sharedCount))
+                },
+            )
+            FilterChip(
+                selected = activeScope == MemoryScope.AGENT,
+                onClick = { onSelectScope(MemoryScope.AGENT) },
+                label = {
+                    Text(stringResource(R.string.assistant_page_memory_scope_agent, agentCount))
+                },
+            )
+        }
+        Text(
+            text = stringResource(
+                if (activeScope == MemoryScope.SHARED) {
+                    R.string.assistant_page_memory_scope_shared_desc
+                } else {
+                    R.string.assistant_page_memory_scope_agent_desc
+                }
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
 private fun MemoryFilesTab(
     memories: List<MemoryFile>,
+    activeScope: MemoryScope,
+    sharedCount: Int,
+    agentCount: Int,
+    onSelectScope: (MemoryScope) -> Unit,
     // 为 null 时不显示整理入口
     consolidation: MemoryConsolidationStatus?,
     onOrganizeMemory: () -> Unit,
     onOpenMemory: (path: String) -> Unit,
     onDeleteMemory: (MemoryFile) -> Unit,
+    onImportZip: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     var pendingDeleteMemory by remember { mutableStateOf<MemoryFile?>(null) }
@@ -325,6 +548,12 @@ private fun MemoryFilesTab(
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            MemoryScopeSwitcher(
+                activeScope = activeScope,
+                sharedCount = sharedCount,
+                agentCount = agentCount,
+                onSelectScope = onSelectScope,
+            )
             if (consolidation != null) {
                 MemoryConsolidationSection(
                     status = consolidation,
@@ -341,8 +570,14 @@ private fun MemoryFilesTab(
                             R.string.assistant_page_memory_empty_disabled_hint
                         }
                     ),
-                    buttonText = stringResource(R.string.settings).takeIf { consolidation == null },
-                    onAction = onOpenSettings,
+                    buttonText = stringResource(
+                        if (consolidation != null) {
+                            R.string.assistant_page_memory_import_zip
+                        } else {
+                            R.string.settings
+                        }
+                    ),
+                    onAction = if (consolidation != null) onImportZip else onOpenSettings,
                     icon = HugeIcons.Brain02,
                 )
             }
@@ -357,6 +592,13 @@ private fun MemoryFilesTab(
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        MemoryScopeSwitcher(
+            activeScope = activeScope,
+            sharedCount = sharedCount,
+            agentCount = agentCount,
+            onSelectScope = onSelectScope,
+        )
+
         if (consolidation != null) {
             MemoryConsolidationSection(
                 status = consolidation,

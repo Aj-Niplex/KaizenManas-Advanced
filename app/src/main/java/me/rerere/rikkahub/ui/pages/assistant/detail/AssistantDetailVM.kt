@@ -1,5 +1,7 @@
 package me.rerere.rikkahub.ui.pages.assistant.detail
 
+import android.content.ContentResolver
+import android.net.Uri
 import android.util.Log
 import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
@@ -19,17 +21,24 @@ import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.data.db.entity.WorkspaceEntity
 import me.rerere.rikkahub.data.files.FilesManager
+import me.rerere.rikkahub.data.model.Assistant
+import me.rerere.rikkahub.data.model.Avatar
+import me.rerere.rikkahub.data.model.MemoryFile
+import me.rerere.rikkahub.data.model.Tag
+import me.rerere.rikkahub.data.repository.MemoryImportResult
+import me.rerere.rikkahub.data.repository.MemoryRepository
+import me.rerere.rikkahub.data.repository.MemoryZipImporter
+import me.rerere.rikkahub.data.repository.WorkspaceRepository
 import me.rerere.rikkahub.data.skills.SkillManager
 import me.rerere.rikkahub.data.skills.SkillMetadata
-import me.rerere.rikkahub.data.model.Assistant
-import me.rerere.rikkahub.data.model.MemoryFile
-import me.rerere.rikkahub.data.model.Avatar
-import me.rerere.rikkahub.data.model.Tag
-import me.rerere.rikkahub.data.repository.MemoryRepository
-import me.rerere.rikkahub.data.repository.WorkspaceRepository
 import kotlin.uuid.Uuid
 
 private const val TAG = "AssistantDetailVM"
+
+enum class MemoryScope {
+    SHARED,
+    AGENT,
+}
 
 class AssistantDetailVM(
     private val id: String,
@@ -44,6 +53,11 @@ class AssistantDetailVM(
 
     private val _skills = MutableStateFlow<List<SkillMetadata>>(emptyList())
     val skills = _skills.asStateFlow()
+
+    private val _selectedMemoryScope = MutableStateFlow<MemoryScope?>(null)
+
+    private val _importingMemory = MutableStateFlow(false)
+    val importingMemory: StateFlow<Boolean> = _importingMemory.asStateFlow()
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
@@ -69,17 +83,46 @@ class AssistantDetailVM(
             scope = viewModelScope, started = SharingStarted.Eagerly, initialValue = Assistant()
         )
 
-    val memories = assistant
-        .flatMapLatest { currentAssistant ->
-            memoryRepository.getFilesFlow(memoryIdOf(currentAssistant))
+    /** Shared User Memory (`__global__`) accessible across all agents */
+    val sharedMemories: StateFlow<List<MemoryFile>> = memoryRepository
+        .getFilesFlow(MemoryRepository.GLOBAL_MEMORY_ID)
+        .stateIn(
+            scope = viewModelScope, started = SharingStarted.Eagerly, initialValue = emptyList()
+        )
+
+    /** Dedicated per-agent memory (`assistant.id`) */
+    val agentMemories: StateFlow<List<MemoryFile>> = memoryRepository
+        .getFilesFlow(assistantId.toString())
+        .stateIn(
+            scope = viewModelScope, started = SharingStarted.Eagerly, initialValue = emptyList()
+        )
+
+    /** Active memory scope viewed in the UI (defaults to assistant's configured scope, switchable anytime) */
+    val activeMemoryScope: StateFlow<MemoryScope> = kotlinx.coroutines.flow.combine(
+        assistant,
+        _selectedMemoryScope,
+    ) { currentAssistant, manual ->
+        manual ?: if (currentAssistant.useGlobalMemory) MemoryScope.SHARED else MemoryScope.AGENT
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.Eagerly,
+        initialValue = MemoryScope.SHARED,
+    )
+
+    val memories: StateFlow<List<MemoryFile>> = activeMemoryScope
+        .flatMapLatest { scope ->
+            when (scope) {
+                MemoryScope.SHARED -> sharedMemories
+                MemoryScope.AGENT -> agentMemories
+            }
         }
         .stateIn(
             scope = viewModelScope, started = SharingStarted.Eagerly, initialValue = emptyList()
         )
 
-    val memoryConsolidation: StateFlow<MemoryConsolidationStatus> = assistant
-        .flatMapLatest { currentAssistant ->
-            memoryConsolidationScheduler.statusOf(memoryIdOf(currentAssistant))
+    val memoryConsolidation: StateFlow<MemoryConsolidationStatus> = activeMemoryScope
+        .flatMapLatest { scope ->
+            memoryConsolidationScheduler.statusOf(memoryIdFor(scope))
         }
         .stateIn(
             scope = viewModelScope, started = SharingStarted.Eagerly, initialValue = MemoryConsolidationStatus()
@@ -184,15 +227,17 @@ class AssistantDetailVM(
         }
     }
 
-    // 助手还没加载出来时 assistant 是个占位对象，记忆库要按页面拿到的 assistantId 来定位
-    private fun memoryIdOf(assistant: Assistant) = if (assistant.useGlobalMemory) {
-        MemoryRepository.GLOBAL_MEMORY_ID
-    } else {
-        assistantId.toString()
+    private fun memoryIdFor(scope: MemoryScope): String = when (scope) {
+        MemoryScope.SHARED -> MemoryRepository.GLOBAL_MEMORY_ID
+        MemoryScope.AGENT -> assistantId.toString()
     }
 
-    /** 当前助手读写的记忆库 */
-    val memoryId: String get() = memoryIdOf(assistant.value)
+    /** 当前选中视图对应的记忆库 */
+    val memoryId: String get() = memoryIdFor(activeMemoryScope.value)
+
+    fun switchMemoryScope(scope: MemoryScope) {
+        _selectedMemoryScope.value = scope
+    }
 
     /** 整理所有待整理的对话，并把整个记忆库清理一遍 */
     fun organizeMemory() {
@@ -201,7 +246,34 @@ class AssistantDetailVM(
 
     fun deleteMemory(memory: MemoryFile) {
         viewModelScope.launch {
-            memoryRepository.deleteFile(memoryIdOf(assistant.value), memory.path)
+            memoryRepository.deleteFile(memoryId, memory.path)
+        }
+    }
+
+    fun importMemoryZip(
+        contentResolver: ContentResolver,
+        uri: Uri,
+        targetScope: MemoryScope,
+        displayNameHint: String? = null,
+        onComplete: (MemoryImportResult) -> Unit,
+    ) {
+        if (_importingMemory.value) return
+        viewModelScope.launch {
+            _importingMemory.value = true
+            try {
+                // If user imports into Agent scope while useGlobalMemory is true, switch them to view Agent scope
+                _selectedMemoryScope.value = targetScope
+                val result = MemoryZipImporter.importFromUri(
+                    contentResolver = contentResolver,
+                    uri = uri,
+                    memoryRepository = memoryRepository,
+                    targetMemoryId = memoryIdFor(targetScope),
+                    displayNameHint = displayNameHint,
+                )
+                onComplete(result)
+            } finally {
+                _importingMemory.value = false
+            }
         }
     }
 

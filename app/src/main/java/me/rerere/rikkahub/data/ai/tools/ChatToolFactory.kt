@@ -61,7 +61,8 @@ class ChatToolFactory(
             createWorkspaceToolsIfReady(assistant.workspaceId?.toString(), workspaceCwd, conversationId)
         val tools = buildList {
             if (assistant.enableMemory) {
-                addAll(buildMemoryTools(memoryRepository, assistant.memoryId))
+                val sharedMemoryId = MemoryRepository.GLOBAL_MEMORY_ID.takeUnless { assistant.useGlobalMemory }
+                addAll(buildMemoryTools(memoryRepository, assistant.memoryId, sharedMemoryId))
             }
             if (shouldUseExternalWebSearch(assistant, model)) {
                 addAll(createSearchTools(settings))

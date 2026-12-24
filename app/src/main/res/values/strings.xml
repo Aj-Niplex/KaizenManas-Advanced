@@ -1988,4 +1988,21 @@
   <string name="workspace_detail_exit_selection">Exit selection</string>
   <string name="workspace_detail_name_exists">A file or folder with this name already exists</string>
   <string name="chat_generation_provider_busy">Provider is temporarily busy</string>
+    <!-- Dual-layer memory & ZIP import -->
+    <string name="assistant_page_memory_scope_shared">Shared (%1$d)</string>
+    <string name="assistant_page_memory_scope_agent">This Agent (%1$d)</string>
+    <string name="assistant_page_memory_scope_shared_desc">Shared across all agents (automatically readable by every agent)</string>
+    <string name="assistant_page_memory_scope_agent_desc">Dedicated memory for this agent (also reads Shared User Memory)</string>
+    <string name="assistant_page_memory_import_zip">Import ZIP / Files</string>
+    <string name="assistant_page_memory_import_dialog_title">Import into Memory</string>
+    <string name="assistant_page_memory_import_dialog_desc">Choose where to extract %1$s:</string>
+    <string name="assistant_page_memory_import_target_shared">Shared User Memory (All Agents)</string>
+    <string name="assistant_page_memory_import_target_agent">This Agent Only</string>
+    <string name="assistant_page_memory_importing">Importing memories…</string>
+    <string name="assistant_page_memory_import_success">Imported %1$d memories (%2$d skipped)</string>
+    <string name="assistant_page_memory_import_empty">No supported memory files found</string>
+    <string name="assistant_page_memory_import_failed">Import failed: %1$s</string>
+
+    <!-- Smart follow-up suggestions -->
+    <string name="chat_input_suggestion_double_tap">Double tap</string>
 </resources>

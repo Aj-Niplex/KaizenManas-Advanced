@@ -978,8 +978,11 @@ class ChatService(
 
                 // 上一轮的建议在这一轮开始时已经清掉了
                 ensureInitialized(session)
+                val conversation = session.state.value
+                if (conversation.currentMessages.isEmpty()) return@runCatching
                 val incarnation = session.incarnation
-                val suggestions = metaGenerator.generateSuggestions(settings, session.state.value)
+                val suggestions = metaGenerator.generateSuggestions(settings, conversation)
+                    ?.takeIf { it.isNotEmpty() }
                     ?: return@runCatching
 
                 // 只写建议这一列，理由同标题

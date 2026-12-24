@@ -71,6 +71,7 @@ class ChatTurnContext(
     val conversationSystemPrompt: String?,
     val workspaceCwd: String?,
     val memories: List<MemoryFile>,
+    val sharedMemories: List<MemoryFile> = emptyList(),
     val tools: List<Tool>,
 )
 
@@ -116,6 +117,11 @@ class ChatRequestFactory(
             conversationSystemPrompt = conversation.customSystemPrompt,
             workspaceCwd = conversation.workspaceCwd,
             memories = if (assistant.enableMemory) memoryRepository.getFiles(assistant.memoryId) else emptyList(),
+            sharedMemories = if (assistant.enableMemory && !assistant.useGlobalMemory) {
+                memoryRepository.getFiles(MemoryRepository.GLOBAL_MEMORY_ID)
+            } else {
+                emptyList()
+            },
             tools = chatToolFactory.createTools(
                 settings = settings,
                 assistant = assistant,
@@ -245,7 +251,7 @@ class ChatRequestFactory(
                 // 记忆
                 if (assistant.enableMemory) {
                     appendLine()
-                    append(buildMemoryPrompt(turn.memories))
+                    append(buildMemoryPrompt(turn.memories, turn.sharedMemories))
                 }
                 // 工具prompt
                 turn.tools.forEach { tool ->

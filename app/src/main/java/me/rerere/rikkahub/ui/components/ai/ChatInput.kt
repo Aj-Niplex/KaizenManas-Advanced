@@ -63,7 +63,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -147,6 +156,7 @@ fun ChatInput(
     onStartVoiceMode: (() -> Unit)? = null,
     voiceState: VoiceSessionState = VoiceSessionState(),
     onStopVoiceMode: () -> Unit = {},
+    ghostSuggestion: String? = null,
 ) {
     val toaster = LocalToaster.current
     val containerColor = MaterialTheme.colorScheme.surfaceContainerLow
@@ -276,6 +286,7 @@ fun ChatInput(
                         state = state,
                         assistant = assistant,
                         completionProviders = completionProviders,
+                        ghostSuggestion = ghostSuggestion,
                         onSendMessage = { sendMessage() },
                     )
 
@@ -482,6 +493,7 @@ private fun TextInputRow(
     state: ChatInputState,
     assistant: Assistant,
     completionProviders: List<ChatCompletionProvider>,
+    ghostSuggestion: String?,
     onSendMessage: () -> Unit,
 ) {
     val settings = LocalSettings.current
@@ -612,10 +624,72 @@ private fun TextInputRow(
             )
         }
 
+        val focusRequester = remember { FocusRequester() }
+        val keyboardController = LocalSoftwareKeyboardController.current
+        val activeGhostPrompt = ghostSuggestion?.takeIf {
+            it.isNotBlank() && state.textContent.text.isEmpty() && !state.isEditing()
+        }
+        val acceptGhostSuggestion = {
+            activeGhostPrompt?.let { prompt ->
+                state.exitEditing()
+                state.setMessageText(prompt)
+                focusRequester.requestFocus()
+                keyboardController?.show()
+            }
+        }
+        val doubleTapModifier = if (activeGhostPrompt != null) {
+            Modifier.pointerInput(activeGhostPrompt) {
+                var lastTapUpTimeMs = 0L
+                val doubleTapTimeoutMs = viewConfiguration.doubleTapTimeoutMillis
+                val doubleTapMinTimeMs = viewConfiguration.doubleTapMinTimeMillis
+                val touchSlop = viewConfiguration.touchSlop
+
+                awaitEachGesture {
+                    val down = awaitFirstDown(
+                        requireUnconsumed = false,
+                        pass = PointerEventPass.Initial,
+                    )
+                    var movedBeyondSlop = false
+                    var totalDrag = 0f
+
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        totalDrag += change.positionChange().getDistance()
+                        if (totalDrag > touchSlop) {
+                            movedBeyondSlop = true
+                        }
+                        if (change.changedToUpIgnoreConsumed()) {
+                            if (movedBeyondSlop) {
+                                lastTapUpTimeMs = 0L
+                            } else {
+                                val now = change.uptimeMillis
+                                val delta = now - lastTapUpTimeMs
+                                if (lastTapUpTimeMs > 0L &&
+                                    delta in doubleTapMinTimeMs..doubleTapTimeoutMs
+                                ) {
+                                    change.consume()
+                                    lastTapUpTimeMs = 0L
+                                    acceptGhostSuggestion()
+                                } else {
+                                    lastTapUpTimeMs = now
+                                }
+                            }
+                            break
+                        }
+                    }
+                }
+            }
+        } else {
+            Modifier
+        }
+
         TextField(
             state = state.textContent,
             modifier = Modifier
                 .fillMaxWidth()
+                .focusRequester(focusRequester)
+                .then(doubleTapModifier)
                 .testTag("chat_input")
                 .contentReceiver(receiveContentListener)
                 .onFocusChanged {
@@ -623,7 +697,37 @@ private fun TextInputRow(
                 },
             shape = MaterialTheme.shapes.largeIncreased,
             placeholder = {
-                Text(stringResource(R.string.chat_input_placeholder))
+                if (activeGhostPrompt != null) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = activeGhostPrompt,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Surface(
+                            onClick = { acceptGhostSuggestion() },
+                            shape = RoundedCornerShape(4.dp),
+                            color = Color.Transparent,
+                            border = BorderStroke(
+                                width = 1.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+                            ),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.chat_input_suggestion_double_tap),
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                } else {
+                    Text(stringResource(R.string.chat_input_placeholder))
+                }
             },
             lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 5),
             keyboardOptions = KeyboardOptions(
