@@ -60,7 +60,7 @@ fun createKaizenHarnessTools(
     mediaGenerationManager: MediaGenerationManager,
 ): List<Tool> = buildList {
     add(buildListAgentsAndGroupsTool(settingsStore, agentHub))
-    add(buildCreateAgentTool(settingsStore))
+    if (currentAssistant.isPa || currentAssistant.isLead) add(buildCreateAgentTool(currentAssistant, settingsStore))
     if (currentAssistant.isPa) add(buildCreateHeadOfDepartmentTool(settingsStore))
     add(buildCreateGroupTool(agentHub))
     add(buildSendAgentDmTool(currentAssistant, conversationId, settingsStore, agentHub))
@@ -78,7 +78,8 @@ fun createKaizenHarnessTools(
     if (currentAssistant.isPa || "obsidian-vault" in currentAssistant.enabledSkills) {
         add(buildObsidianListNotesTool(context))
         add(buildObsidianReadNoteTool(context))
-        add(buildObsidianWriteNoteTool(context))
+        add(buildObsidianWriteNoteTool(context, currentAssistant))
+        add(buildObsidianDeleteNoteTool(context, currentAssistant))
         add(buildObsidianSearchVaultTool(context))
     }
 }
@@ -100,7 +101,11 @@ private fun buildListAgentsAndGroupsTool(
                     add(buildJsonObject {
                         put("id", a.id.toString())
                         put("name", a.name.ifBlank { "Assistant" })
+                        put("username", a.resolvedUsername())
+                        put("isPa", a.isPa)
                         put("isLead", a.isLead)
+                        put("department", a.department)
+                        put("reportsToUsername", a.reportsToUsername)
                         put("isPinned", a.isPinned)
                         put("automationGoal", a.automationGoal)
                         put("venvPath", "/workspace/.venvs/${a.agentVenvSlug()}")
@@ -128,6 +133,7 @@ private fun buildListAgentsAndGroupsTool(
 )
 
 private fun buildCreateAgentTool(
+    currentAssistant: Assistant,
     settingsStore: SettingsStore,
 ): Tool = Tool(
     name = "create_agent",
@@ -149,7 +155,13 @@ private fun buildCreateAgentTool(
         val currentSettings = settingsStore.settingsFlow.first()
         val requestedDept = obj["department"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty().ifBlank { "General" }
         val deptPrefix = requestedDept.replace(Regex("[^A-Za-z0-9]+"), "").ifBlank { "Swarm" }
-        val nextIndex = currentSettings.assistants.count { !it.isPa && !it.isLead && it.department.equals(requestedDept, ignoreCase = true) } + 1
+        if (!currentAssistant.isPa && !currentAssistant.isLead) {
+            error("Only PA (@pa) or a Head of Department can create subordinate agents.")
+        }
+        val existingNums = currentSettings.assistants
+            .filter { !it.isPa && !it.isLead && it.department.equals(requestedDept, ignoreCase = true) }
+            .mapNotNull { Regex("(\\d+)$").find(it.name)?.groupValues?.getOrNull(1)?.toIntOrNull() }
+        val nextIndex = (existingNums.maxOrNull() ?: 0) + 1
         val autoName = "$deptPrefix-Sub-${nextIndex.toString().padStart(2, '0')}"
         val autoUsername = "${deptPrefix.lowercase()}_sub_${nextIndex.toString().padStart(2, '0')}"
         val matchingHod = currentSettings.assistants.firstOrNull { it.isLead && it.department.equals(requestedDept, ignoreCase = true) }
@@ -303,7 +315,7 @@ private fun buildConfigureAgentPermissionsTool(
             required = listOf("agent_name_or_id"),
         )
     },
-    needsApproval = { !currentAssistant.isLead },
+    needsApproval = { !currentAssistant.isPa && !currentAssistant.isLead },
     execute = { args ->
         val obj = args.jsonObject
         val query = obj["agent_name_or_id"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
@@ -315,8 +327,14 @@ private fun buildConfigureAgentPermissionsTool(
         var updatedName: String? = null
         settingsStore.update { current ->
             val updatedList = current.assistants.map { a ->
-                val matches = a.id.toString().equals(query, ignoreCase = true) || a.name.equals(query, ignoreCase = true)
+                val cleanQuery = query.removePrefix("@")
+                val matches = a.id.toString().equals(cleanQuery, ignoreCase = true) ||
+                    a.name.equals(cleanQuery, ignoreCase = true) ||
+                    a.resolvedUsername().equals(cleanQuery, ignoreCase = true)
                 if (!matches) return@map a
+                if (!currentAssistant.isPa && a.id == currentAssistant.id && rawAlias.isNotBlank()) {
+                    error("Only PA (@pa) can modify your own API key secret policies.")
+                }
                 updatedName = a.name.ifBlank { a.id.toString() }
                 var next = a
                 if (rawAlias.isNotBlank() && rawPolicy.isNotBlank()) {
@@ -707,6 +725,11 @@ private fun buildResolveEscalationApprovalTool(
         val id = obj["escalation_id"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
         val approved = obj["approved"]?.jsonPrimitive?.booleanOrNull ?: false
         val note = obj["decision_note"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        val existing = hub.escalations.value.firstOrNull { it.id == id }
+            ?: error("Escalation '$id' not found.")
+        if (!currentAssistant.isPa && !existing.approverUsername.equals(currentAssistant.resolvedUsername(), ignoreCase = true)) {
+            error("Escalation '$id' is assigned to @${existing.approverUsername}; only @${existing.approverUsername} or @pa can resolve it.")
+        }
         val updated = hub.resolveEscalation(id = id, approved = approved, decisionNote = note)
             ?: error("Escalation '$id' not found.")
         listOf(
@@ -757,17 +780,30 @@ private fun buildListPendingEscalationsTool(
     },
 )
 
+private fun normalizeObsidianVaultKey(vault: String): String = when (vault.trim().lowercase()) {
+    "user", "personal" -> "user"
+    "agent", "pa", "side_talk", "sidetalk", "self" -> "agent"
+    else -> error("Invalid Obsidian vault '$vault'. Must be 'user' (user notes) or 'agent' (PA side-talk).")
+}
+
 private fun resolveObsidianVaultDir(context: Context, vault: String): File {
-    val cleanVault = if (vault.trim().lowercase() in setOf("agent", "pa", "side_talk", "sidetalk", "self")) "agent" else "user"
+    val cleanVault = normalizeObsidianVaultKey(vault)
     return File(File(context.filesDir, "obsidian_vaults"), cleanVault).apply { mkdirs() }
+}
+
+private fun resolveObsidianMountMode(assistant: Assistant, vault: String): MountAccessMode {
+    if (assistant.isPa) return MountAccessMode.RW
+    val mountPath = "/obsidian/${normalizeObsidianVaultKey(vault)}"
+    return assistant.workspaceMounts.firstOrNull { it.mountPath == mountPath }?.mode ?: MountAccessMode.RO
 }
 
 private fun safeVaultFile(vaultDir: File, relativePath: String): File {
     val cleaned = relativePath.trim().trimStart('/').replace("..", "")
     require(cleaned.isNotBlank()) { "Note path cannot be empty" }
     val withExt = if (cleaned.endsWith(".md", ignoreCase = true)) cleaned else "$cleaned.md"
+    val canonicalRoot = vaultDir.canonicalPath.trimEnd(File.separatorChar) + File.separator
     val target = File(vaultDir, withExt).canonicalFile
-    require(target.path.startsWith(vaultDir.canonicalPath)) { "Path escapes Obsidian vault" }
+    require(target.path.startsWith(canonicalRoot)) { "Path escapes Obsidian vault" }
     return target
 }
 
@@ -789,7 +825,10 @@ private fun buildObsidianListNotesTool(context: Context): Tool = Tool(
         val vault = obj["vault"]?.jsonPrimitive?.contentOrNull ?: "user"
         val folder = obj["folder"]?.jsonPrimitive?.contentOrNull?.trim()?.trimStart('/')?.replace("..", "").orEmpty()
         val root = resolveObsidianVaultDir(context, vault)
-        val base = if (folder.isBlank()) root else File(root, folder)
+        val canonicalRoot = root.canonicalPath.trimEnd(File.separatorChar) + File.separator
+        val base = if (folder.isBlank()) root else File(root, folder).canonicalFile.also {
+            require(it.path == root.canonicalPath || it.path.startsWith(canonicalRoot)) { "Folder escapes Obsidian vault" }
+        }
         val notes = if (!base.exists()) emptyList() else base.walkTopDown()
             .filter { it.isFile && it.name.endsWith(".md", ignoreCase = true) }
             .map { it.relativeTo(root).path }
@@ -824,7 +863,7 @@ private fun buildObsidianReadNoteTool(context: Context): Tool = Tool(
     },
 )
 
-private fun buildObsidianWriteNoteTool(context: Context): Tool = Tool(
+private fun buildObsidianWriteNoteTool(context: Context, currentAssistant: Assistant): Tool = Tool(
     name = "obsidian_write_note",
     description = "Official Obsidian Skill: create, overwrite, or append a markdown note (with YAML frontmatter & [[wikilinks]]) in either 'user' vault or PA's 'agent' side-talk vault.",
     parameters = {
@@ -838,10 +877,17 @@ private fun buildObsidianWriteNoteTool(context: Context): Tool = Tool(
             required = listOf("vault", "path", "content"),
         )
     },
-    needsApproval = { false },
+    needsApproval = { args ->
+        val vault = args.jsonObject["vault"]?.jsonPrimitive?.contentOrNull ?: "user"
+        runCatching { resolveObsidianMountMode(currentAssistant, vault) == MountAccessMode.ASK }.getOrDefault(false)
+    },
     execute = { args ->
         val obj = args.jsonObject
         val vault = obj["vault"]?.jsonPrimitive?.contentOrNull ?: "user"
+        val mode = resolveObsidianMountMode(currentAssistant, vault)
+        if (mode == MountAccessMode.RO) {
+            error("Obsidian vault '$vault' is Read-Only (RO) for @${currentAssistant.resolvedUsername()}. Ask @pa to grant RW access.")
+        }
         val path = obj["path"]?.jsonPrimitive?.contentOrNull.orEmpty()
         val content = obj["content"]?.jsonPrimitive?.contentOrNull.orEmpty()
         val append = obj["append"]?.jsonPrimitive?.booleanOrNull ?: false
@@ -854,6 +900,37 @@ private fun buildObsidianWriteNoteTool(context: Context): Tool = Tool(
             file.writeText(content)
         }
         listOf(UIMessagePart.Text("Saved note '${file.relativeTo(root).path}' in Obsidian '$vault' vault (${file.length()} bytes)."))
+    },
+)
+
+private fun buildObsidianDeleteNoteTool(context: Context, currentAssistant: Assistant): Tool = Tool(
+    name = "obsidian_delete_note",
+    description = "Official Obsidian Skill: delete a markdown note from 'user' vault or PA's 'agent' side-talk vault (requires approval).",
+    parameters = {
+        InputSchema.Obj(
+            properties = buildJsonObject {
+                put("vault", buildJsonObject { put("type", "string"); put("description", "'user' or 'agent'") })
+                put("path", buildJsonObject { put("type", "string"); put("description", "Relative note path to delete") })
+            },
+            required = listOf("vault", "path"),
+        )
+    },
+    needsApproval = { true },
+    execute = { args ->
+        val obj = args.jsonObject
+        val vault = obj["vault"]?.jsonPrimitive?.contentOrNull ?: "user"
+        val mode = resolveObsidianMountMode(currentAssistant, vault)
+        if (mode == MountAccessMode.RO) {
+            error("Obsidian vault '$vault' is Read-Only (RO) for @${currentAssistant.resolvedUsername()}.")
+        }
+        val path = obj["path"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        val root = resolveObsidianVaultDir(context, vault)
+        val file = safeVaultFile(root, path)
+        if (!file.exists()) error("Note not found in '$vault' vault: $path")
+        val rel = file.relativeTo(root).path
+        val deleted = file.delete()
+        if (!deleted) error("Failed to delete note '$rel' from '$vault' vault.")
+        listOf(UIMessagePart.Text("Deleted note '$rel' from Obsidian '$vault' vault."))
     },
 )
 

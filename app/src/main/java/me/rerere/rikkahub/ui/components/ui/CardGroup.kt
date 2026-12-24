@@ -214,8 +214,8 @@ fun CardGroupValue(
     Surface(
         modifier = modifier,
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        color = Color(0xFF1E1E24),
+        contentColor = Color(0xFFE5E5EA),
     ) {
         Text(
             text = text,
@@ -341,7 +341,7 @@ fun CardGroup(
 
     Column(modifier = modifier) {
         if (title != null) {
-            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.primary) {
+            CompositionLocalProvider(LocalContentColor provides Color(0xFF9A9AA8)) {
                 ProvideTextStyle(MaterialTheme.typography.titleSmallEmphasized) {
                     Box(modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 8.dp)) {
                         title()

@@ -172,26 +172,63 @@ fun darkExtendColors(): ExtendColors = ExtendColors(
 )
 
 object CustomColors {
-    var black = false
+    var black = true
 
     val topBarColors: TopAppBarColors
         @Composable get() {
             return if (!LocalDarkMode.current) TopAppBarDefaults.topAppBarColors(
                 containerColor = colorScheme.surfaceContainer,
                 scrolledContainerColor = colorScheme.surfaceContainer
-            ) else TopAppBarDefaults.topAppBarColors()
+            ) else TopAppBarDefaults.topAppBarColors(
+                containerColor = Color(0xFF000000),
+                scrolledContainerColor = Color(0xFF000000),
+                navigationIconContentColor = Color(0xFFF5F5F7),
+                titleContentColor = Color(0xFFF5F5F7),
+                actionIconContentColor = Color(0xFFF5F5F7),
+            )
         }
 
     val cardColors: CardColors
-        @Composable get() = CardDefaults.cardColors(containerColor = colorScheme.surfaceContainer)
+        @Composable get() = if (LocalDarkMode.current) {
+            CardDefaults.cardColors(
+                containerColor = Color(0xFF141416),
+                contentColor = Color(0xFFF5F5F7),
+            )
+        } else {
+            CardDefaults.cardColors(containerColor = colorScheme.surfaceContainer)
+        }
 
     val cardColorsOnSurfaceContainer: CardColors
-        @Composable get() = CardDefaults.cardColors(containerColor = colorScheme.surfaceBright)
+        @Composable get() = if (LocalDarkMode.current) {
+            CardDefaults.cardColors(
+                containerColor = Color(0xFF141416),
+                contentColor = Color(0xFFF5F5F7),
+            )
+        } else {
+            CardDefaults.cardColors(containerColor = colorScheme.surfaceBright)
+        }
 
     val listItemColors: ListItemColors
-        @Composable get() = ListItemDefaults.colors(containerColor = colorScheme.surfaceBright)
+        @Composable get() = if (LocalDarkMode.current) {
+            ListItemDefaults.colors(
+                containerColor = Color(0xFF141416),
+                headlineColor = Color(0xFFF5F5F7),
+                supportingColor = Color(0xFF8E8E93),
+                overlineColor = Color(0xFF8E8E93),
+                leadingIconColor = Color(0xFFD1D1D6),
+                trailingIconColor = Color(0xFF8E8E93),
+            )
+        } else {
+            ListItemDefaults.colors(containerColor = colorScheme.surfaceBright)
+        }
 
-    // 浅色模式下页面背景和悬浮工具栏默认的底色相同，用强调色的版本才分得开
     val floatingToolbarColors: FloatingToolbarColors
-        @Composable get() = FloatingToolbarDefaults.vibrantFloatingToolbarColors()
+        @Composable get() = if (LocalDarkMode.current) {
+            FloatingToolbarDefaults.standardFloatingToolbarColors(
+                toolbarContainerColor = Color(0xFF141416),
+                toolbarContentColor = Color(0xFFF5F5F7),
+            )
+        } else {
+            FloatingToolbarDefaults.vibrantFloatingToolbarColors()
+        }
 }

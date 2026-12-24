@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastForEachIndexed
+import me.rerere.rikkahub.ui.theme.LocalDarkMode
 
 // 连接式单选按钮组，选中项更宽；选项不多（两到四个）时用来代替下拉框
 @Composable
@@ -120,7 +121,16 @@ private fun <T> ConnectedButtons(
                     options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
                     else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
                 },
-                colors = ToggleButtonDefaults.colors(containerColor = containerColor),
+                colors = if (LocalDarkMode.current) {
+                    ToggleButtonDefaults.colors(
+                        containerColor = Color(0xFF1C1C20),
+                        contentColor = Color(0xFFA1A1AA),
+                        checkedContainerColor = Color(0xFF2C2C34),
+                        checkedContentColor = Color(0xFFFFFFFF),
+                    )
+                } else {
+                    ToggleButtonDefaults.colors(containerColor = containerColor)
+                },
                 contentPadding = PaddingValues(horizontal = 8.dp),
             ) {
                 content(option, selected)
