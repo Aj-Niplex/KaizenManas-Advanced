@@ -143,10 +143,11 @@ fun WorkspacePage(vm: WorkspaceVM = koinViewModel()) {
         EditWorkspaceDialog(
             title = stringResource(R.string.workspace_page_create),
             initialName = "",
+            showCustomRootField = true,
             existingNames = workspaces.map { it.name.trim() }.toSet(),
             onDismiss = { showAddDialog = false },
-            onConfirm = { name ->
-                vm.create(name)
+            onConfirm = { name, customRoot ->
+                vm.create(name, customRoot.takeIf { it.isNotBlank() })
                 showAddDialog = false
             },
         )
@@ -156,9 +157,10 @@ fun WorkspacePage(vm: WorkspaceVM = koinViewModel()) {
         EditWorkspaceDialog(
             title = stringResource(R.string.workspace_page_rename),
             initialName = workspace.name,
+            showCustomRootField = false,
             existingNames = workspaces.filter { it.id != workspace.id }.map { it.name.trim() }.toSet(),
             onDismiss = { editTarget = null },
-            onConfirm = { name ->
+            onConfirm = { name, _ ->
                 vm.rename(workspace, name)
                 editTarget = null
             },
@@ -213,7 +215,7 @@ private fun WorkspaceItem(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = workspace.statusLabel(),
+                    text = if (workspace.root.startsWith("/")) "${workspace.statusLabel()} · Root: ${workspace.root}" else workspace.statusLabel(),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -243,11 +245,13 @@ private fun WorkspaceItem(
 private fun EditWorkspaceDialog(
     title: String,
     initialName: String,
+    showCustomRootField: Boolean = false,
     existingNames: Set<String>,
     onDismiss: () -> Unit,
-    onConfirm: (String) -> Unit,
+    onConfirm: (name: String, customRootPath: String) -> Unit,
 ) {
     var name by rememberSaveable(initialName) { mutableStateOf(initialName) }
+    var customRootPath by rememberSaveable { mutableStateOf("") }
     val trimmedName = name.trim()
     val isDuplicate = trimmedName.isNotEmpty() && trimmedName in existingNames
 
@@ -255,21 +259,36 @@ private fun EditWorkspaceDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.workspace_page_name)) },
-                singleLine = true,
-                isError = isDuplicate,
-                supportingText = if (isDuplicate) {
-                    { Text(stringResource(R.string.workspace_page_name_duplicate)) }
-                } else null,
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(R.string.workspace_page_name)) },
+                    singleLine = true,
+                    isError = isDuplicate,
+                    supportingText = if (isDuplicate) {
+                        { Text(stringResource(R.string.workspace_page_name_duplicate)) }
+                    } else null,
+                )
+                if (showCustomRootField) {
+                    OutlinedTextField(
+                        value = customRootPath,
+                        onValueChange = { customRootPath = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Terminal Root Folder (optional)") },
+                        placeholder = { Text("/storage/emulated/0/Projects") },
+                        singleLine = true,
+                        supportingText = {
+                            Text("Leave blank for default storage, or enter any folder path to register it as this terminal's root (/workspace).")
+                        },
+                    )
+                }
+            }
         },
         confirmButton = {
             TextButton(
-                onClick = { onConfirm(trimmedName) },
+                onClick = { onConfirm(trimmedName, customRootPath.trim()) },
                 enabled = name.isNotBlank() && !isDuplicate,
             ) {
                 Text(stringResource(R.string.common_save))

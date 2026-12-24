@@ -76,6 +76,20 @@ import me.rerere.hugeicons.stroke.MessageAdd01
 import me.rerere.hugeicons.stroke.MoreVertical
 import me.rerere.hugeicons.stroke.Share04
 import me.rerere.rikkahub.R
+import me.rerere.rikkahub.utils.copyMessageToClipboard
+import me.rerere.rikkahub.ui.context.LocalTTSState
+import me.rerere.rikkahub.ui.components.message.LocalKaizenClearScreenMode
+import me.rerere.hugeicons.stroke.VolumeHigh
+import me.rerere.hugeicons.stroke.StopCircle
+import me.rerere.hugeicons.stroke.Copy01
+import me.rerere.ai.ui.UIMessagePart
+import me.rerere.ai.core.MessageRole
+import androidx.compose.runtime.collectAsState
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
 import me.rerere.rikkahub.ui.pages.home.KaizenGroupClusterAvatar
 import me.rerere.rikkahub.ui.components.message.LocalKaizenIsGroupChat
 import me.rerere.rikkahub.data.model.resolvedUsername
@@ -342,6 +356,8 @@ private fun ChatPageContent(
     val sessionActivity by vm.sessionActivity.collectAsStateWithLifecycle()
 
     var previewMode by rememberSaveable { mutableStateOf(false) }
+    var clearScreenMode by rememberSaveable { mutableStateOf(false) }
+    var showClearOutlineSheet by remember { mutableStateOf(false) }
     val selectionState = rememberChatSelectionState()
     var showDeleteConfirm by remember { mutableStateOf(false) }
     val hazeState = rememberHazeState()
@@ -380,55 +396,188 @@ private fun ChatPageContent(
 
     TTSAutoPlay(vm = vm, setting = setting, conversation = conversation)
 
-    BackHandler(previewMode) {
+    BackHandler(clearScreenMode) {
+        clearScreenMode = false
+    }
+    BackHandler(previewMode && !clearScreenMode) {
         previewMode = false
     }
 
     Surface(
-        color = MaterialTheme.colorScheme.background,
+        color = Color(0xFF000000),
         modifier = Modifier.fillMaxSize()
     ) {
-        AssistantBackground(setting = setting, modifier = Modifier.hazeSource(hazeState))
         val agentHub: KaizenAgentHub = koinInject()
         val kaizenGroups by agentHub.groups.collectAsStateWithLifecycle()
         val kaizenConvGroups by agentHub.conversationGroups.collectAsStateWithLifecycle()
         val activeGroup = remember(conversation.id, kaizenGroups, kaizenConvGroups) {
             agentHub.groupForConversation(conversation.id.toString())
         }
-        CompositionLocalProvider(LocalKaizenIsGroupChat provides (activeGroup != null)) {
+        val context = LocalContext.current
+        val tts = LocalTTSState.current
+        val isSpeaking by tts.isSpeaking.collectAsState()
+        val latestReadableMessage = remember(conversation.messageNodes) {
+            conversation.messageNodes
+                .asReversed()
+                .map { it.currentMessage }
+                .firstOrNull { it.role == MessageRole.ASSISTANT && it.toText().isNotBlank() }
+                ?: conversation.messageNodes.lastOrNull()?.currentMessage
+        }
+
+        CompositionLocalProvider(
+            LocalKaizenIsGroupChat provides (activeGroup != null),
+            LocalKaizenClearScreenMode provides clearScreenMode,
+        ) {
         Scaffold(
             topBar = {
-                TopBar(
-                    settings = setting,
-                    assistant = assistant,
-                    chatModel = currentChatModel,
-                    conversation = conversation,
-                    bigScreen = bigScreen,
-                    drawerState = drawerState,
-                    onBack = if (imMode && !bigScreen) navController::popBackStack else null,
-                    hazeState = hazeState,
-                    showCapsuleBackground = listScrolledUnderTopBar,
-                    onNewChat = {
-                        navigateToChatPage(navController)
-                    },
-                    onShowOverview = {
-                        selectionState.selecting = false
-                        previewMode = true
-                    },
-                    onExport = {
-                        // 跟消息上的分享一样进入多选，默认全选，用户可以再挑
-                        previewMode = false
-                        selectionState.start(conversation.messageNodes.map { it.id })
-                    },
-                    onDelete = {
-                        showDeleteConfirm = true
-                    },
-                    onUpdateTitle = {
-                        vm.updateTitle(it)
-                    }
-                )
+                if (!clearScreenMode) {
+                    TopBar(
+                        settings = setting,
+                        assistant = assistant,
+                        chatModel = currentChatModel,
+                        conversation = conversation,
+                        bigScreen = bigScreen,
+                        drawerState = drawerState,
+                        onBack = if (imMode && !bigScreen) navController::popBackStack else null,
+                        hazeState = hazeState,
+                        showCapsuleBackground = listScrolledUnderTopBar,
+                        onNewChat = {
+                            navigateToChatPage(navController)
+                        },
+                        onEnterClearScreen = {
+                            previewMode = false
+                            clearScreenMode = true
+                        },
+                        onShowOverview = {
+                            selectionState.selecting = false
+                            previewMode = true
+                        },
+                        onExport = {
+                            previewMode = false
+                            selectionState.start(conversation.messageNodes.map { it.id })
+                        },
+                        onDelete = {
+                            showDeleteConfirm = true
+                        },
+                        onUpdateTitle = {
+                            vm.updateTitle(it)
+                        }
+                    )
+                }
             },
             bottomBar = {
+                if (clearScreenMode) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(bottom = 14.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = Color(0xFF141416).copy(alpha = 0.94f),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                // 1. Speak
+                                Surface(
+                                    onClick = {
+                                        if (isSpeaking) {
+                                            tts.stop()
+                                        } else {
+                                            val text = latestReadableMessage?.toText()?.trim().orEmpty()
+                                            if (text.isNotBlank()) {
+                                                tts.speak(text)
+                                            } else {
+                                                toaster.show("Nothing to read yet", type = ToastType.Info)
+                                            }
+                                        }
+                                    },
+                                    shape = CircleShape,
+                                    color = if (isSpeaking) Color(0xFF38BDF8).copy(alpha = 0.22f) else Color.Transparent,
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isSpeaking) HugeIcons.StopCircle else HugeIcons.VolumeHigh,
+                                            contentDescription = "Speak",
+                                            tint = if (isSpeaking) Color(0xFF38BDF8) else Color(0xFFF5F5F7),
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                        Text(
+                                            text = if (isSpeaking) "Stop" else "Speak",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = if (isSpeaking) Color(0xFF38BDF8) else Color(0xFFF5F5F7),
+                                        )
+                                    }
+                                }
+                                // 2. Copy
+                                Surface(
+                                    onClick = {
+                                        val msg = latestReadableMessage
+                                        if (msg != null) {
+                                            context.copyMessageToClipboard(msg)
+                                            toaster.show("Copied", type = ToastType.Success)
+                                        }
+                                    },
+                                    shape = CircleShape,
+                                    color = Color.Transparent,
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Icon(
+                                            imageVector = HugeIcons.Copy01,
+                                            contentDescription = "Copy",
+                                            tint = Color(0xFFF5F5F7),
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                        Text(
+                                            text = "Copy",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = Color(0xFFF5F5F7),
+                                        )
+                                    }
+                                }
+                                // 3. Menu (Normal Mode + Chat Outline)
+                                Surface(
+                                    onClick = { showClearOutlineSheet = true },
+                                    shape = CircleShape,
+                                    color = Color(0xFF1C1C20),
+                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Icon(
+                                            imageVector = HugeIcons.Menu03,
+                                            contentDescription = "Menu",
+                                            tint = Color(0xFFF5F5F7),
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                        Text(
+                                            text = "Menu",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = Color(0xFFF5F5F7),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
                 val messageQueue by vm.messageQueue.collectAsStateWithLifecycle()
                 val voiceState by vm.voiceSession.state.collectAsStateWithLifecycle()
                 val backgroundTasks by vm.backgroundTasks.collectAsStateWithLifecycle()
@@ -599,8 +748,9 @@ private fun ChatPageContent(
                     },
                 )
                 }
+                }
             },
-            containerColor = Color.Transparent,
+            containerColor = Color(0xFF000000),
         ) { innerPadding ->
             ChatList(
                 innerPadding = innerPadding,
@@ -675,7 +825,106 @@ private fun ChatPageContent(
         }
         }
 
-        RikkaConfirmDialog(
+        if (showClearOutlineSheet) {
+        val outlineSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showClearOutlineSheet = false },
+            sheetState = outlineSheetState,
+            containerColor = Color(0xFF141416),
+            contentColor = Color(0xFFF5F5F7),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Clear Screen · Chat Outline",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = Color(0xFFF5F5F7),
+                    )
+                    Surface(
+                        onClick = {
+                            showClearOutlineSheet = false
+                            clearScreenMode = false
+                        },
+                        shape = CircleShape,
+                        color = Color(0xFF1C1C20),
+                        border = BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.5f)),
+                    ) {
+                        Text(
+                            text = "Normal Mode",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = Color(0xFF38BDF8),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        )
+                    }
+                }
+                if (conversation.messageNodes.isEmpty()) {
+                    Text(
+                        text = "No messages in this conversation yet.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFF8E8E93),
+                    )
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.heightIn(max = 380.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        itemsIndexed(conversation.messageNodes, key = { _, n -> n.id }) { idx, node ->
+                            val msg = node.currentMessage
+                            val isUser = msg.role == MessageRole.USER
+                            val snippet = msg.parts
+                                .filterIsInstance<UIMessagePart.Text>()
+                                .joinToString(" ") { it.text }
+                                .replace(Regex("\\s+"), " ")
+                                .trim()
+                                .take(100)
+                                .ifBlank { if (isUser) "Message #${idx + 1}" else "Tool / Agent turn #${idx + 1}" }
+                            Surface(
+                                onClick = {
+                                    showClearOutlineSheet = false
+                                    scope.launch { chatListState.scrollToItem(idx) }
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                                color = Color(0xFF1C1C20),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = if (isUser) "Q" else "A",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = if (isUser) Color(0xFF38BDF8) else Color(0xFFF59E0B),
+                                    )
+                                    Text(
+                                        text = snippet,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Color(0xFFF5F5F7),
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    RikkaConfirmDialog(
             show = showDeleteConfirm,
             title = stringResource(R.string.confirm_delete),
             confirmText = stringResource(R.string.delete),
@@ -778,6 +1027,7 @@ private fun ChatFilesPickerSheet(
             } else null,
         )
     }
+
 }
 
 @Composable
@@ -792,6 +1042,7 @@ private fun TopBar(
     hazeState: HazeState,
     showCapsuleBackground: Boolean,
     onNewChat: () -> Unit,
+    onEnterClearScreen: () -> Unit,
     onShowOverview: () -> Unit,
     onExport: () -> Unit,
     onDelete: () -> Unit,
@@ -901,6 +1152,11 @@ private fun TopBar(
                 showBackground = showCapsuleBackground,
                 modifier = Modifier.padding(start = 4.dp, end = 8.dp),
             ) {
+                IconButton(
+                    onClick = onEnterClearScreen
+                ) {
+                    Icon(HugeIcons.LeftToRightListBullet, "Clear Screen Reading Mode")
+                }
                 IconButton(
                     onClick = {
                         onNewChat()

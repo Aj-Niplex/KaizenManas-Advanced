@@ -6,6 +6,7 @@ import java.io.OutputStream
 import java.nio.charset.Charset
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
+import java.security.MessageDigest
 
 class WorkspaceManager(
     private val baseDir: File,
@@ -62,22 +63,49 @@ class WorkspaceManager(
         return dir
     }
 
-    fun workspaceDir(root: String): File {
-        requireValidRoot(root)
-        return File(baseDir, root)
+    private fun isCustomAbsoluteRoot(root: String): Boolean = root.startsWith("/")
+
+    private fun customMetaDir(root: String): File {
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(root.toByteArray(StandardCharsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+            .take(16)
+        return File(baseDir, "_custom_$digest")
     }
 
-    fun filesDir(root: String): File = File(workspaceDir(root), FILES_DIR)
+    fun workspaceDir(root: String): File {
+        requireValidRoot(root)
+        return if (isCustomAbsoluteRoot(root)) File(root) else File(baseDir, root)
+    }
 
-    fun linuxDir(root: String): File = File(workspaceDir(root), LINUX_DIR)
+    fun filesDir(root: String): File {
+        requireValidRoot(root)
+        return if (isCustomAbsoluteRoot(root)) File(root) else File(File(baseDir, root), FILES_DIR)
+    }
 
-    fun tempDir(root: String): File = File(workspaceDir(root), TEMP_DIR)
+    fun linuxDir(root: String): File {
+        requireValidRoot(root)
+        return if (isCustomAbsoluteRoot(root)) File(customMetaDir(root), LINUX_DIR) else File(File(baseDir, root), LINUX_DIR)
+    }
+
+    fun tempDir(root: String): File {
+        requireValidRoot(root)
+        return if (isCustomAbsoluteRoot(root)) File(customMetaDir(root), TEMP_DIR) else File(File(baseDir, root), TEMP_DIR)
+    }
 
     fun hasRootfs(root: String): Boolean = isUsableRootfs(linuxDir(root))
 
     fun rootfsShell(root: String): String = rootfsShell(linuxDir(root))
 
-    fun deleteWorkspace(root: String): Boolean = workspaceDir(root).deleteRecursively()
+    fun deleteWorkspace(root: String): Boolean {
+        requireValidRoot(root)
+        // For custom registered folders, only delete the app-private PRoot metadata — NEVER delete the user's folder on disk!
+        return if (isCustomAbsoluteRoot(root)) {
+            customMetaDir(root).deleteRecursively()
+        } else {
+            File(baseDir, root).deleteRecursively()
+        }
+    }
 
     fun listFiles(
         root: String,
@@ -319,6 +347,20 @@ class WorkspaceManager(
     }
 
     private fun requireValidRoot(root: String) {
+        if (isCustomAbsoluteRoot(root)) {
+            val cleaned = root.trim().trimEnd('/')
+            require(cleaned.isNotEmpty() && cleaned != "/") {
+                "Custom terminal root cannot be filesystem root (/)"
+            }
+            require(!cleaned.contains("..")) {
+                "Custom terminal root cannot contain '..': $root"
+            }
+            val forbidden = listOf("/system", "/proc", "/sys", "/dev", "/vendor", "/apex")
+            require(forbidden.none { cleaned == it || cleaned.startsWith("$it/") }) {
+                "Protected system directory cannot be registered as terminal root: $root"
+            }
+            return
+        }
         require(root.matches(ROOT_NAME_REGEX)) {
             "Invalid workspace root name: $root"
         }

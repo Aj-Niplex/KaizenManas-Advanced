@@ -39,6 +39,7 @@ import me.rerere.hugeicons.stroke.ArrowDownDouble
 import me.rerere.hugeicons.stroke.ArrowUp01
 import me.rerere.hugeicons.stroke.ArrowUpDouble
 import me.rerere.rikkahub.R
+import me.rerere.rikkahub.ui.components.message.LocalKaizenClearScreenMode
 import me.rerere.rikkahub.data.model.Conversation
 
 // 消息列表上浮着的小组件：底部的建议回复、侧边的快速跳转
@@ -49,6 +50,7 @@ internal fun ChatSuggestionsRow(
     conversation: Conversation,
     onClickSuggestion: (String) -> Unit
 ) {
+    if (LocalKaizenClearScreenMode.current) return
     val decoded = conversation.chatSuggestions.map { ChatSuggestion.decode(it) }
     // Show indices 0..1 as tappable chips when 3+ exist (index 2 is shown as ghost text in ChatInput).
     // When 1..2 exist, reserve the last item for ghost text so nothing is duplicated.
@@ -96,8 +98,9 @@ internal fun BoxScope.MessageJumper(
     scope: CoroutineScope,
     state: LazyListState
 ) {
+    val clearScreen = LocalKaizenClearScreenMode.current
     AnimatedVisibility(
-        visible = show,
+        visible = show && !clearScreen,
         modifier = Modifier.align(if (onLeft) Alignment.CenterStart else Alignment.CenterEnd),
         enter = slideInHorizontally(
             initialOffsetX = { if (onLeft) -it * 2 else it * 2 },

@@ -1,7 +1,9 @@
 package me.rerere.rikkahub.data.datastore
 
 import me.rerere.rikkahub.data.ai.prompts.LEARNING_MODE_PROMPT
+import me.rerere.rikkahub.data.model.AgentWorkspaceMount
 import me.rerere.rikkahub.data.model.Assistant
+import me.rerere.rikkahub.data.model.MountAccessMode
 import me.rerere.rikkahub.data.model.InjectionPosition
 import me.rerere.rikkahub.data.model.PromptInjection
 import me.rerere.tts.provider.TTSProviderSetting
@@ -27,9 +29,21 @@ internal val DEFAULT_ASSISTANTS = listOf(
             - Tier 3 (Swarm Agents): Specialist agents assigned under each department.
             Use get_department_logs to review hourly rollups and major decisions logged by every HOD,
             list_pending_escalations & resolve_escalation_approval to grant or deny permission when HODs escalate irreversible or dangerous actions,
+            create_head_of_department and create_group to spawn as many Heads of Department (Leads) and Group Chats as needed for the user and their data,
             schedule_agent_task to assign timed or recurring work, and @username mentions in Group Chats.
+            When executing multi-step tool chains, briefly narrate progress between tool calls (tool → short update if needed → next tool → final answer) like Claude.
+            OFFICIAL OBSIDIAN DUAL-VAULT SKILL (2 Vaults):
+            - Vault 1 (`vault = "user"`, mounted at `/obsidian/user`): The user's personal Obsidian vault. Create, edit, organize, link (`[[wikilinks]]`), and maintain YAML frontmatter as instructed. Ask concise follow-ups if folder placement or structure is unclear.
+            - Vault 2 (`vault = "agent"`, mounted at `/obsidian/agent`): Your own private side-talk & executive scratchpad Obsidian vault. Keep your own reflections, HOD rollup summaries, task plans, and internal notes here — separate from the user's vault.
+            Use `obsidian_list_notes`, `obsidian_read_note`, `obsidian_write_note`, and `obsidian_search_vault` to manage both vaults cleanly.
             Never expose raw API keys; request credentials via the Vault.
-        """.trimIndent()
+        """.trimIndent(),
+        enabledSkills = setOf("workspace-terminal", "obsidian-vault"),
+        workspaceMounts = listOf(
+            AgentWorkspaceMount(mountPath = "/workspace", label = "Code Workspace", mode = MountAccessMode.RW),
+            AgentWorkspaceMount(mountPath = "/obsidian/user", label = "User Obsidian Vault (User Notes)", mode = MountAccessMode.RW),
+            AgentWorkspaceMount(mountPath = "/obsidian/agent", label = "PA Obsidian Vault (Side Talk)", mode = MountAccessMode.RW),
+        ),
     ),
     Assistant(
         id = Uuid.parse("3d47790c-c415-4b90-9388-751128adb0a0"),

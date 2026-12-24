@@ -81,17 +81,22 @@ class WorkspaceRepository(
 
     suspend fun getById(id: String): WorkspaceEntity? = dao.getById(id)
 
-    suspend fun create(name: String): WorkspaceEntity {
+    suspend fun create(name: String, customRootPath: String? = null): WorkspaceEntity {
         val id = Uuid.random().toString()
         val now = System.currentTimeMillis()
         val finalName = name.trim().ifBlank { "Workspace" }
         require(!isNameTaken(finalName, excludeId = null)) {
             "Workspace name already exists: $finalName"
         }
+        val resolvedRoot = customRootPath
+            ?.trim()
+            ?.takeIf { it.isNotBlank() }
+            ?.let { raw -> if (raw.startsWith("/")) raw.trimEnd('/') else "/$raw".trimEnd('/') }
+            ?: id
         val workspace = WorkspaceEntity(
             id = id,
             name = finalName,
-            root = id,
+            root = resolvedRoot,
             createdAt = now,
             updatedAt = now,
             lastAccessAt = null,

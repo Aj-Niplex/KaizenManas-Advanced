@@ -77,6 +77,10 @@ import me.rerere.hugeicons.stroke.File02
 import me.rerere.hugeicons.stroke.MusicNote03
 import me.rerere.hugeicons.stroke.Video01
 import me.rerere.rikkahub.R
+import me.rerere.rikkahub.data.model.resolvedUsername
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.BorderStroke
 import me.rerere.rikkahub.data.datastore.ChainOfThoughtStyle
 import me.rerere.rikkahub.Screen
 import me.rerere.rikkahub.data.model.Assistant
@@ -106,6 +110,7 @@ import java.util.Locale
 import kotlin.time.Duration.Companion.milliseconds
 
 val LocalKaizenIsGroupChat = compositionLocalOf { false }
+val LocalKaizenClearScreenMode = compositionLocalOf { false }
 
 @Composable
 fun ChatMessage(
@@ -161,97 +166,145 @@ fun ChatMessage(
     val navController = LocalNavController.current
     val context = LocalContext.current
     val colorScheme = MaterialTheme.colorScheme
+    val isGroupChat = LocalKaizenIsGroupChat.current
+    val isClearScreen = LocalKaizenClearScreenMode.current
+    var isCollapsed by remember(node.id) { mutableStateOf(false) }
+    val previewSnippet = remember(message.parts) {
+        message.parts
+            .filterIsInstance<UIMessagePart.Text>()
+            .joinToString(" ") { it.text }
+            .replace(Regex("\\s+"), " ")
+            .trim()
+            .take(88)
+            .ifBlank { if (message.role == MessageRole.USER) "User message" else "Agent response" }
+    }
+    val canCollapse = !loading && !message.parts.isEmptyUIMessage() && (message.role == MessageRole.ASSISTANT || previewSnippet.length > 60)
+
     Column(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = if (isClearScreen) 6.dp else 4.dp),
         horizontalAlignment = if (message.role == MessageRole.USER) Alignment.End else Alignment.Start,
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        if (!message.parts.isEmptyUIMessage()) {
+        // Minimal header: NO user name, NO AI name in 1:1 DMs; only @username in Group Chats + subtle collapse toggle
+        if (canCollapse || (isGroupChat && message.role == MessageRole.ASSISTANT && assistant != null)) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                horizontalArrangement = if (message.role == MessageRole.USER) Arrangement.End else Arrangement.SpaceBetween,
             ) {
-                ChatMessageAssistantAvatar(
-                    message = message,
-                    model = model,
-                    assistant = assistant,
-                    loading = loading,
-                    modifier = Modifier.weight(1f)
-                )
-                ChatMessageUserAvatar(
-                    message = message,
-                    avatar = settings.userAvatar,
-                    nickname = settings.userNickname,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-        CompositionLocalProvider(
-            LocalTextStyle provides textStyle,
-            LocalWorkspaceId provides assistant?.workspaceId?.toString(),
-        ) {
-            MessagePartsBlock(
-                assistant = assistant,
-                role = message.role,
-                parts = message.parts,
-                annotations = message.annotations,
-                loading = loading,
-                model = model,
-                onToolApproval = onToolApproval,
-                onToolAnswer = onToolAnswer,
-                onUserMessageClick = if (message.role == MessageRole.USER) onEdit else null,
-            )
-
-            message.translation?.let { translation ->
-                CollapsibleTranslationText(
-                    content = translation,
-                    onClickCitation = {}
-                )
+                if (isGroupChat && message.role == MessageRole.ASSISTANT && assistant != null) {
+                    Text(
+                        text = "@${assistant.resolvedUsername()}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = Color(0xFF38BDF8),
+                    )
+                } else if (message.role == MessageRole.ASSISTANT) {
+                    Box(modifier = Modifier.size(1.dp))
+                }
+                if (canCollapse) {
+                    Surface(
+                        onClick = { isCollapsed = !isCollapsed },
+                        shape = RoundedCornerShape(999.dp),
+                        color = Color(0xFF141416).copy(alpha = 0.72f),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
+                    ) {
+                        Text(
+                            text = if (isCollapsed) "▸ Expand" else "▾",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFF8E8E93),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        )
+                    }
+                }
             }
         }
 
-        val showActions = if (lastMessage) {
-            !loading
+        if (isCollapsed) {
+            Surface(
+                onClick = { isCollapsed = false },
+                shape = RoundedCornerShape(14.dp),
+                color = Color(0xFF141416),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = previewSnippet,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFF8E8E93),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                )
+            }
         } else {
-            message.parts.isEmptyUIMessage().not()
-        }
-
-        val motionScheme = MaterialTheme.motionScheme
-        AnimatedVisibility(
-            visible = showActions,
-            enter = slideInVertically(motionScheme.defaultSpatialSpec()) { it / 2 } +
-                fadeIn(motionScheme.defaultEffectsSpec()),
-            exit = slideOutVertically(motionScheme.fastSpatialSpec()) { it / 2 } +
-                fadeOut(motionScheme.fastEffectsSpec())
-        ) {
-            Column(
-                modifier = Modifier.animateContentSize()
+            CompositionLocalProvider(
+                LocalTextStyle provides textStyle,
+                LocalWorkspaceId provides assistant?.workspaceId?.toString(),
             ) {
-                ChatMessageActionButtons(
-                    message = message,
-                    onRegenerate = onRegenerate,
-                    node = node,
-                    onUpdate = onUpdate,
-                    onOpenActionSheet = {
-                        showActionsSheet = true
-                    },
-                    onTranslate = onTranslate,
-                    onClearTranslation = onClearTranslation
+                MessagePartsBlock(
+                    assistant = assistant,
+                    role = message.role,
+                    parts = message.parts,
+                    annotations = message.annotations,
+                    loading = loading,
+                    model = model,
+                    onToolApproval = onToolApproval,
+                    onToolAnswer = onToolAnswer,
+                    onUserMessageClick = if (message.role == MessageRole.USER && !isClearScreen) onEdit else null,
                 )
+
+                message.translation?.let { translation ->
+                    CollapsibleTranslationText(
+                        content = translation,
+                        onClickCitation = {}
+                    )
+                }
+            }
+
+            if (!isClearScreen) {
+                val showActions = if (lastMessage) {
+                    !loading
+                } else {
+                    message.parts.isEmptyUIMessage().not()
+                }
+
+                val motionScheme = MaterialTheme.motionScheme
+                AnimatedVisibility(
+                    visible = showActions,
+                    enter = slideInVertically(motionScheme.defaultSpatialSpec()) { it / 2 } +
+                        fadeIn(motionScheme.defaultEffectsSpec()),
+                    exit = slideOutVertically(motionScheme.fastSpatialSpec()) { it / 2 } +
+                        fadeOut(motionScheme.fastEffectsSpec())
+                ) {
+                    Column(
+                        modifier = Modifier.animateContentSize()
+                    ) {
+                        ChatMessageActionButtons(
+                            message = message,
+                            onRegenerate = onRegenerate,
+                            node = node,
+                            onUpdate = onUpdate,
+                            onOpenActionSheet = {
+                                showActionsSheet = true
+                            },
+                            onTranslate = onTranslate,
+                            onClearTranslation = onClearTranslation
+                        )
+                    }
+                }
+
+                EditedFilesList(
+                    parts = message.parts,
+                    assistant = assistant,
+                )
+
+                ProvideTextStyle(textStyle) {
+                    ChatMessageNerdLine(message = message)
+                }
             }
         }
-
-        EditedFilesList(
-            parts = message.parts,
-            assistant = assistant,
-        )
-
-        ProvideTextStyle(textStyle) {
-            ChatMessageNerdLine(message = message)
-        }
-
     }
     if (showActionsSheet) {
         ChatMessageActionsSheet(
@@ -444,70 +497,42 @@ private fun MessagePartsBlock(
                         val streamingText = loading && block.index == parts.lastIndex
                         val textContent = @Composable {
                             if (role == MessageRole.USER) {
-                                ChatMessageBubble(
-                                    role = role,
-                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = settings.displaySetting.bubbleOpacity),
+                                Surface(
                                     onClick = { onUserMessageClick?.invoke() },
-                                    // 用户气泡不占满整行，和助手的回复错开
+                                    enabled = onUserMessageClick != null,
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = Color(0xFF141416),
+                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
                                     modifier = Modifier
-                                        .padding(start = 24.dp)
+                                        .padding(start = 32.dp)
                                         .animateContentSize(),
                                 ) {
-                                    MarkdownBlock(
-                                        content = part.text.replaceRegexes(
-                                            assistant = assistant,
-                                            scope = AssistantAffectScope.USER,
-                                            visual = true,
-                                        ),
-                                        onClickCitation = handleClickCitation
-                                    )
+                                    Box(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                                        MarkdownBlock(
+                                            content = part.text.replaceRegexes(
+                                                assistant = assistant,
+                                                scope = AssistantAffectScope.USER,
+                                                visual = true,
+                                            ),
+                                            onClickCitation = handleClickCitation
+                                        )
+                                    }
                                 }
                             } else {
-                                if (settings.displaySetting.showAssistantBubble) {
-                                    val content = part.text.replaceRegexes(
+                                // Pure Claude-style full-width prose directly on AMOLED #000000 (no grey card wrapper)
+                                MarkdownBlock(
+                                    content = part.text.replaceRegexes(
                                         assistant = assistant,
                                         scope = AssistantAffectScope.ASSISTANT,
                                         visual = true,
-                                    )
-                                    val splitByParagraph = settings.displaySetting.splitAssistantBubbleByParagraph
-                                    // 拆成多个气泡只影响显示，消息本身还是一条
-                                    val paragraphs = remember(content, splitByParagraph) {
-                                        if (splitByParagraph) {
-                                            splitMarkdownParagraphs(content).ifEmpty { listOf(content) }
-                                        } else {
-                                            listOf(content)
-                                        }
-                                    }
-                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        paragraphs.fastForEachIndexed { index, paragraph ->
-                                            key(index) {
-                                                ChatMessageBubble(
-                                                    role = role,
-                                                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = settings.displaySetting.bubbleOpacity),
-                                                    modifier = Modifier.animateContentSize(),
-                                                ) {
-                                                    MarkdownBlock(
-                                                        content = paragraph,
-                                                        streaming = streamingText && index == paragraphs.lastIndex,
-                                                        onClickCitation = handleClickCitation,
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                } else {
-                                    MarkdownBlock(
-                                        content = part.text.replaceRegexes(
-                                            assistant = assistant,
-                                            scope = AssistantAffectScope.ASSISTANT,
-                                            visual = true,
-                                        ),
-                                        streaming = streamingText,
-                                        onClickCitation = handleClickCitation,
-                                        modifier = Modifier
-                                            .animateContentSize()
-                                    )
-                                }
+                                    ),
+                                    streaming = streamingText,
+                                    onClickCitation = handleClickCitation,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 2.dp)
+                                        .animateContentSize()
+                                )
                             }
                         }
 

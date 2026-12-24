@@ -22,9 +22,9 @@ class WorkspaceVM(
     val workspaces = repository.listFlow()
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
-    fun create(name: String) {
+    fun create(name: String, customRootPath: String? = null) {
         viewModelScope.launch {
-            runCatching { repository.create(name) }
+            runCatching { repository.create(name, customRootPath) }
         }
     }
 
