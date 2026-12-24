@@ -31,7 +31,9 @@ import me.rerere.rikkahub.data.model.AgentWorkspaceMount
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.model.MountAccessMode
 import me.rerere.rikkahub.data.model.SecretAccessPolicy
+import me.rerere.rikkahub.data.model.agentTier
 import me.rerere.rikkahub.data.model.agentVenvSlug
+import me.rerere.rikkahub.data.model.resolvedUsername
 import me.rerere.rikkahub.data.repository.ConversationRepository
 import me.rerere.rikkahub.data.secret.normalizeSecretAlias
 import kotlin.uuid.Uuid
@@ -65,6 +67,13 @@ fun createKaizenHarnessTools(
     add(buildTodoManageTool(currentAssistant, agentHub))
     add(buildSessionSearchTool(conversationRepository))
     add(buildGenerateImageTool(context, settingsStore, mediaGenerationManager))
+    add(buildScheduleAgentTaskTool(agentHub))
+    add(buildListScheduledTasksTool(agentHub))
+    add(buildLogDepartmentUpdateTool(agentHub))
+    add(buildGetDepartmentLogsTool(agentHub))
+    add(buildRequestEscalationApprovalTool(currentAssistant, agentHub))
+    add(buildResolveEscalationApprovalTool(currentAssistant, agentHub))
+    add(buildListPendingEscalationsTool(currentAssistant, agentHub))
 }
 
 private fun buildListAgentsAndGroupsTool(
@@ -119,28 +128,43 @@ private fun buildCreateAgentTool(
     parameters = {
         InputSchema.Obj(
             properties = buildJsonObject {
-                put("name", buildJsonObject { put("type", "string"); put("description", "Short name for the agent, e.g. Python Expert") })
+                put("department", buildJsonObject { put("type", "string"); put("description", "Department this Tier-3 subordinate belongs to, e.g. YouTube, GitHub, Researcher. Name is auto-assigned as <Dept>-Sub-NN.") })
                 put("automation_goal", buildJsonObject { put("type", "string"); put("description", "What this agent automates or specializes in") })
                 put("system_prompt", buildJsonObject { put("type", "string"); put("description", "System instructions for the agent") })
                 put("is_pinned", buildJsonObject { put("type", "boolean"); put("description", "Pin agent to top showcase row") })
             },
-            required = listOf("name", "automation_goal"),
+            required = listOf("automation_goal"),
         )
     },
     needsApproval = { false },
     execute = { args ->
         val obj = args.jsonObject
-        val name = obj["name"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty().ifBlank { "Specialist Agent" }
+        val currentSettings = settingsStore.settingsFlow.first()
+        val requestedDept = obj["department"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty().ifBlank { "General" }
+        val deptPrefix = requestedDept.replace(Regex("[^A-Za-z0-9]+"), "").ifBlank { "Swarm" }
+        val nextIndex = currentSettings.assistants.count { !it.isPa && !it.isLead && it.department.equals(requestedDept, ignoreCase = true) } + 1
+        val autoName = "$deptPrefix-Sub-${nextIndex.toString().padStart(2, '0')}"
+        val autoUsername = "${deptPrefix.lowercase()}_sub_${nextIndex.toString().padStart(2, '0')}"
+        val matchingHod = currentSettings.assistants.firstOrNull { it.isLead && it.department.equals(requestedDept, ignoreCase = true) }
+        val reportsTo = matchingHod?.resolvedUsername() ?: "pa"
         val goal = obj["automation_goal"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
         val prompt = obj["system_prompt"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
-            .ifBlank { "You are $name, a specialist KaizenManas agent focused on: $goal" }
+            .ifBlank {
+                "You are $autoName (@$autoUsername), a Tier-3 subordinate agent in the $requestedDept department reporting to @$reportsTo. " +
+                    "Goal: $goal. MANDATORY ESCALATION: Before any irreversible or dangerous action, call request_escalation_approval to ask @$reportsTo for permission first."
+            }
         val isPinned = obj["is_pinned"]?.jsonPrimitive?.booleanOrNull ?: false
 
         val newAgent = Assistant(
             id = Uuid.random(),
-            name = name,
+            name = autoName,
+            username = autoUsername,
+            department = requestedDept,
+            reportsToUsername = reportsTo,
             automationGoal = goal,
             systemPrompt = prompt,
+            isPa = false,
+            isLead = false,
             isPinned = isPinned,
             isolatedVenvEnabled = true,
             shellGuardEnabled = true,
@@ -538,5 +562,190 @@ private fun buildListScheduledTasksTool(hub: KaizenAgentHub): Tool = Tool(
         val tasks = hub.scheduledTasks.value
         val body = if (tasks.isEmpty()) "No scheduled agent tasks." else tasks.joinToString("\n") { "- [${if (it.enabled) "ON" else "OFF"}] ${it.title} -> @${it.targetUsername} (${it.scheduleSpec}): ${it.instruction}" }
         listOf(UIMessagePart.Text(body))
+    },
+)
+
+private fun buildLogDepartmentUpdateTool(hub: KaizenAgentHub): Tool = Tool(
+    name = "log_department_update",
+    description = "Mandatory HOD tool: log an HOURLY rollup or MAJOR_DECISION report (what the user ordered, what swarm agents are doing, and key decisions) up to PA (@pa).",
+    parameters = {
+        InputSchema.Obj(
+            properties = buildJsonObject {
+                put("department", buildJsonObject { put("type", "string"); put("description", "Department name e.g. YouTube, GitHub, Researcher") })
+                put("hod_username", buildJsonObject { put("type", "string"); put("description", "HOD @username e.g. youtube, github, researcher") })
+                put("log_type", buildJsonObject { put("type", "string"); put("description", "HOURLY or MAJOR_DECISION") })
+                put("user_orders_summary", buildJsonObject { put("type", "string"); put("description", "What the user told this department to do") })
+                put("swarm_activity_summary", buildJsonObject { put("type", "string"); put("description", "What Tier-3 swarm agents are currently doing or completed") })
+                put("decision_details", buildJsonObject { put("type", "string"); put("description", "Details of any major decision made (optional for hourly)") })
+            },
+            required = listOf("department", "hod_username", "log_type", "user_orders_summary", "swarm_activity_summary"),
+        )
+    },
+    execute = { args ->
+        val obj = args.jsonObject
+        val entry = hub.recordDepartmentLog(
+            department = obj["department"]?.jsonPrimitive?.content.orEmpty(),
+            hodUsername = obj["hod_username"]?.jsonPrimitive?.content.orEmpty(),
+            logType = obj["log_type"]?.jsonPrimitive?.content.orEmpty(),
+            userOrdersSummary = obj["user_orders_summary"]?.jsonPrimitive?.content.orEmpty(),
+            swarmActivitySummary = obj["swarm_activity_summary"]?.jsonPrimitive?.content.orEmpty(),
+            decisionDetails = obj["decision_details"]?.jsonPrimitive?.content.orEmpty(),
+        )
+        listOf(UIMessagePart.Text("Logged [${entry.logType}] for ${entry.department} (@${entry.hodUsername}) to PA Executive Feed [id=${entry.id}]."))
+    },
+)
+
+private fun buildGetDepartmentLogsTool(hub: KaizenAgentHub): Tool = Tool(
+    name = "get_department_logs",
+    description = "PA executive tool: read hourly and major-decision logs submitted by Heads of Department (YouTube, GitHub, Researcher, etc.).",
+    parameters = {
+        InputSchema.Obj(
+            properties = buildJsonObject {
+                put("department", buildJsonObject { put("type", "string"); put("description", "Optional filter by department name") })
+                put("limit", buildJsonObject { put("type", "integer"); put("description", "Max entries to return (default 20)") })
+            },
+        )
+    },
+    execute = { args ->
+        val obj = args.jsonObject
+        val deptFilter = obj["department"]?.jsonPrimitive?.content?.trim().orEmpty()
+        val limit = obj["limit"]?.jsonPrimitive?.content?.toIntOrNull()?.coerceIn(1, 50) ?: 20
+        val logs = hub.departmentLogs.value
+            .filter { deptFilter.isBlank() || it.department.equals(deptFilter, ignoreCase = true) }
+            .take(limit)
+        val text = if (logs.isEmpty()) {
+            "No department logs recorded yet."
+        } else {
+            logs.joinToString("\n\n") { log ->
+                buildString {
+                    append("[${log.logType}] ${log.department} (@${log.hodUsername})\n")
+                    append("User orders: ${log.userOrdersSummary}\n")
+                    append("Swarm activity: ${log.swarmActivitySummary}")
+                    if (log.decisionDetails.isNotBlank()) {
+                        append("\nDecision: ${log.decisionDetails}")
+                    }
+                }
+            }
+        }
+        listOf(UIMessagePart.Text(text))
+    },
+)
+
+private fun buildRequestEscalationApprovalTool(
+    currentAssistant: Assistant,
+    hub: KaizenAgentHub,
+): Tool = Tool(
+    name = "request_escalation_approval",
+    description = "MANDATORY before any irreversible or dangerous action: Tier-3 Agents ask their Head of Department (@hod) for permission; Heads of Department ask PA (@pa) for permission or guidance.",
+    parameters = {
+        InputSchema.Obj(
+            properties = buildJsonObject {
+                put("action_summary", buildJsonObject { put("type", "string"); put("description", "Exact irreversible or dangerous action you want to perform") })
+                put("risk_reason", buildJsonObject { put("type", "string"); put("description", "Why this action is irreversible, destructive, external, or risky") })
+            },
+            required = listOf("action_summary", "risk_reason"),
+        )
+    },
+    needsApproval = { false },
+    execute = { args ->
+        val obj = args.jsonObject
+        val actionSummary = obj["action_summary"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        val riskReason = obj["risk_reason"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        if (actionSummary.isBlank()) error("action_summary is required")
+        val tier = currentAssistant.agentTier().name
+        val approver = when {
+            currentAssistant.isPa -> "user"
+            currentAssistant.isLead -> "pa"
+            else -> currentAssistant.reportsToUsername.ifBlank { "pa" }
+        }
+        val req = hub.submitEscalation(
+            requesterUsername = currentAssistant.resolvedUsername(),
+            requesterTier = tier,
+            approverUsername = approver,
+            department = currentAssistant.department.ifBlank { "General" },
+            actionSummary = actionSummary,
+            riskReason = riskReason.ifBlank { "Irreversible or dangerous action" },
+        )
+        listOf(
+            UIMessagePart.Text(
+                "Escalation [${req.id}] submitted by @${req.requesterUsername} to @${req.approverUsername} (status: PENDING). " +
+                    "WAIT for @${req.approverUsername} approval before executing: ${req.actionSummary}"
+            )
+        )
+    },
+)
+
+private fun buildResolveEscalationApprovalTool(
+    currentAssistant: Assistant,
+    hub: KaizenAgentHub,
+): Tool = Tool(
+    name = "resolve_escalation_approval",
+    description = "PA or Head of Department tool: approve or deny a pending escalation request from a subordinate agent or HoD.",
+    parameters = {
+        InputSchema.Obj(
+            properties = buildJsonObject {
+                put("escalation_id", buildJsonObject { put("type", "string"); put("description", "ID of the pending escalation request") })
+                put("approved", buildJsonObject { put("type", "boolean"); put("description", "true to APPROVE, false to DENY") })
+                put("decision_note", buildJsonObject { put("type", "string"); put("description", "Instructions or reason for approval/denial") })
+            },
+            required = listOf("escalation_id", "approved"),
+        )
+    },
+    needsApproval = { false },
+    execute = { args ->
+        if (!currentAssistant.isPa && !currentAssistant.isLead) {
+            error("Only Heads of Department or PA (@pa) can resolve escalations.")
+        }
+        val obj = args.jsonObject
+        val id = obj["escalation_id"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        val approved = obj["approved"]?.jsonPrimitive?.booleanOrNull ?: false
+        val note = obj["decision_note"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        val updated = hub.resolveEscalation(id = id, approved = approved, decisionNote = note)
+            ?: error("Escalation '$id' not found.")
+        listOf(
+            UIMessagePart.Text(
+                "Escalation [${updated.id}] marked ${updated.status} by @${currentAssistant.resolvedUsername()}. Note: ${updated.decisionNote.ifBlank { "none" }}"
+            )
+        )
+    },
+)
+
+private fun buildListPendingEscalationsTool(
+    currentAssistant: Assistant,
+    hub: KaizenAgentHub,
+): Tool = Tool(
+    name = "list_pending_escalations",
+    description = "List pending and recent escalation approval requests (Tier-3 Agent -> HoD and HoD -> PA).",
+    parameters = {
+        InputSchema.Obj(
+            properties = buildJsonObject {
+                put("only_pending", buildJsonObject { put("type", "boolean"); put("description", "If true, return only PENDING requests (default true)") })
+            },
+        )
+    },
+    needsApproval = { false },
+    execute = { args ->
+        val onlyPending = args.jsonObject["only_pending"]?.jsonPrimitive?.booleanOrNull ?: true
+        val myHandle = currentAssistant.resolvedUsername()
+        val list = hub.escalations.value.filter { req ->
+            val matchesStatus = !onlyPending || req.status == "PENDING"
+            val matchesScope = currentAssistant.isPa ||
+                req.approverUsername.equals(myHandle, ignoreCase = true) ||
+                req.requesterUsername.equals(myHandle, ignoreCase = true)
+            matchesStatus && matchesScope
+        }.take(30)
+        val text = if (list.isEmpty()) {
+            "No matching escalation requests."
+        } else {
+            list.joinToString("\n\n") { req ->
+                buildString {
+                    append("[${req.status}] id=${req.id} | @${req.requesterUsername} -> @${req.approverUsername} (${req.department})\n")
+                    append("Action: ${req.actionSummary}\n")
+                    append("Risk: ${req.riskReason}")
+                    if (req.decisionNote.isNotBlank()) append("\nDecision note: ${req.decisionNote}")
+                }
+            }
+        }
+        listOf(UIMessagePart.Text(text))
     },
 )

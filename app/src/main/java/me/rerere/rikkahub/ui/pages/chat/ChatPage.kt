@@ -88,7 +88,9 @@ import me.rerere.rikkahub.Screen
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.BorderStroke
 import me.rerere.rikkahub.data.datastore.ChatScrollMode
@@ -484,7 +486,63 @@ private fun ChatPageContent(
                             }
                         }
                     }
-                    ChatInput(
+                    val isSubordinateObserver = activeGroup == null && !assistant.isPa && !assistant.isLead
+                    if (isSubordinateObserver) {
+                        val bossHandle = assistant.reportsToUsername.ifBlank { "pa" }
+                        val bossAssistant = remember(setting.assistants, bossHandle) {
+                            setting.assistants.firstOrNull {
+                                it.resolvedUsername().equals(bossHandle, ignoreCase = true)
+                            } ?: setting.assistants.firstOrNull { it.isLead && it.department.equals(assistant.department, ignoreCase = true) }
+                                ?: setting.assistants.firstOrNull { it.isPa }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = Color(0xFF141416),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .navigationBarsPadding()
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Live Observer · Subordinate of @$bossHandle",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        color = Color(0xFFF59E0B),
+                                    )
+                                    Text(
+                                        text = "You talk directly to your Head of Department while watching live activity here.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Color(0xFF8E8E93),
+                                    )
+                                }
+                                if (bossAssistant != null) {
+                                    Surface(
+                                        onClick = {
+                                            navigateToChatPage(navController, assistantId = bossAssistant.id)
+                                        },
+                                        shape = CircleShape,
+                                        color = Color(0xFF1C1C20),
+                                        border = BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.5f)),
+                                    ) {
+                                        Text(
+                                            text = "Talk to @${bossAssistant.resolvedUsername()} ›",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                            color = Color(0xFF38BDF8),
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    } else ChatInput(
                     onStartVoiceMode = onStartVoiceMode,
                     voiceState = voiceState,
                     onStopVoiceMode = vm.voiceSession::stop,

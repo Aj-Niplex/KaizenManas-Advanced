@@ -56,12 +56,40 @@ data class ScheduledAgentTask(
 )
 
 @Serializable
+data class DepartmentLogEntry(
+    val id: String = Uuid.random().toString(),
+    val department: String,
+    val hodUsername: String,
+    val logType: String = "HOURLY", // "HOURLY" or "MAJOR_DECISION"
+    val userOrdersSummary: String,
+    val swarmActivitySummary: String,
+    val decisionDetails: String = "",
+    val timestampMillis: Long = System.currentTimeMillis(),
+)
+
+@Serializable
+data class EscalationRequest(
+    val id: String = Uuid.random().toString(),
+    val requesterUsername: String,
+    val requesterTier: String = "AGENT", // "AGENT" or "HEAD_OF_DEPARTMENT"
+    val approverUsername: String,
+    val department: String = "General",
+    val actionSummary: String,
+    val riskReason: String,
+    val status: String = "PENDING", // "PENDING", "APPROVED", "DENIED"
+    val decisionNote: String = "",
+    val timestampMillis: Long = System.currentTimeMillis(),
+)
+
+@Serializable
 private data class KaizenHubSnapshot(
     val groups: List<AgentGroup> = emptyList(),
     val activities: List<AgentActivityEvent> = emptyList(),
     val todos: List<AgentTodoItem> = emptyList(),
     val scheduledTasks: List<ScheduledAgentTask> = emptyList(),
     val conversationGroups: Map<String, String> = emptyMap(),
+    val departmentLogs: List<DepartmentLogEntry> = emptyList(),
+    val escalations: List<EscalationRequest> = emptyList(),
 )
 
 /**
@@ -91,6 +119,12 @@ class KaizenAgentHub(
 
     private val _conversationGroups = MutableStateFlow<Map<String, String>>(emptyMap())
     val conversationGroups: StateFlow<Map<String, String>> = _conversationGroups.asStateFlow()
+
+    private val _departmentLogs = MutableStateFlow<List<DepartmentLogEntry>>(emptyList())
+    val departmentLogs: StateFlow<List<DepartmentLogEntry>> = _departmentLogs.asStateFlow()
+
+    private val _escalations = MutableStateFlow<List<EscalationRequest>>(emptyList())
+    val escalations: StateFlow<List<EscalationRequest>> = _escalations.asStateFlow()
 
     init {
         loadFromDisk()
@@ -218,6 +252,75 @@ class KaizenAgentHub(
         return event
     }
 
+    fun recordDepartmentLog(
+        department: String,
+        hodUsername: String,
+        logType: String,
+        userOrdersSummary: String,
+        swarmActivitySummary: String,
+        decisionDetails: String = "",
+    ): DepartmentLogEntry {
+        val entry = DepartmentLogEntry(
+            department = department.trim().ifBlank { "General" },
+            hodUsername = hodUsername.trim().removePrefix("@").lowercase().ifBlank { "lead" },
+            logType = if (logType.uppercase().contains("DECISION")) "MAJOR_DECISION" else "HOURLY",
+            userOrdersSummary = userOrdersSummary.trim().take(600),
+            swarmActivitySummary = swarmActivitySummary.trim().take(1000),
+            decisionDetails = decisionDetails.trim().take(800),
+        )
+        synchronized(lock) {
+            _departmentLogs.value = (listOf(entry) + _departmentLogs.value).take(500)
+            persistLocked()
+        }
+        return entry
+    }
+
+    fun submitEscalation(
+        requesterUsername: String,
+        requesterTier: String,
+        approverUsername: String,
+        department: String,
+        actionSummary: String,
+        riskReason: String,
+    ): EscalationRequest {
+        val req = EscalationRequest(
+            requesterUsername = requesterUsername.trim().removePrefix("@").lowercase().ifBlank { "agent" },
+            requesterTier = if (requesterTier.uppercase().contains("HEAD") || requesterTier.uppercase().contains("LEAD")) "HEAD_OF_DEPARTMENT" else "AGENT",
+            approverUsername = approverUsername.trim().removePrefix("@").lowercase().ifBlank { "pa" },
+            department = department.trim().ifBlank { "General" },
+            actionSummary = actionSummary.trim().take(500),
+            riskReason = riskReason.trim().take(500),
+            status = "PENDING",
+        )
+        synchronized(lock) {
+            _escalations.value = (listOf(req) + _escalations.value).take(300)
+            persistLocked()
+        }
+        return req
+    }
+
+    fun resolveEscalation(
+        id: String,
+        approved: Boolean,
+        decisionNote: String = "",
+    ): EscalationRequest? {
+        var updated: EscalationRequest? = null
+        synchronized(lock) {
+            _escalations.value = _escalations.value.map { item ->
+                if (item.id == id) {
+                    val next = item.copy(
+                        status = if (approved) "APPROVED" else "DENIED",
+                        decisionNote = decisionNote.trim().take(500),
+                    )
+                    updated = next
+                    next
+                } else item
+            }
+            if (updated != null) persistLocked()
+        }
+        return updated
+    }
+
     fun activitiesForConversation(conversationId: String): List<AgentActivityEvent> =
         _activities.value.filter { it.conversationId == conversationId }
 
@@ -268,6 +371,8 @@ class KaizenAgentHub(
             _todos.value = snapshot.todos
             _scheduledTasks.value = snapshot.scheduledTasks
             _conversationGroups.value = snapshot.conversationGroups
+            _departmentLogs.value = snapshot.departmentLogs
+            _escalations.value = snapshot.escalations
         }
     }
 
@@ -279,6 +384,8 @@ class KaizenAgentHub(
                 todos = _todos.value,
                 scheduledTasks = _scheduledTasks.value,
                 conversationGroups = _conversationGroups.value,
+                departmentLogs = _departmentLogs.value,
+                escalations = _escalations.value,
             )
             storeFile.writeText(JsonInstant.encodeToString(snapshot))
         }

@@ -155,19 +155,32 @@ internal fun AssistantBasicContent(
             )
         }
 
+        val canCustomizeName = assistant.isPa || assistant.isLead
         CardGroup {
             formItem(
                 headlineContent = { Text(stringResource(R.string.assistant_page_name)) },
+                supportingContent = if (!canCustomizeName) {
+                    {
+                        Text(
+                            "Subordinate agent names are auto-assigned by their Head of Department. Only PA and Heads of Department can be renamed.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                } else null,
             ) {
                 OutlinedTextField(
                     value = assistant.name,
                     onValueChange = {
-                        onUpdate(
-                            assistant.copy(
-                                name = it
+                        if (canCustomizeName) {
+                            onUpdate(
+                                assistant.copy(
+                                    name = it
+                                )
                             )
-                        )
+                        }
                     },
+                    enabled = canCustomizeName,
+                    readOnly = !canCustomizeName,
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                 )

@@ -55,6 +55,8 @@ data class Assistant(
     val isPa: Boolean = false,
     val isLead: Boolean = false,
     val username: String = "",
+    val department: String = "",
+    val reportsToUsername: String = "",
     val isPinned: Boolean = false,
     val automationGoal: String = "",
     val isolatedVenvEnabled: Boolean = true,
@@ -89,6 +91,18 @@ fun defaultAgentMounts(): List<AgentWorkspaceMount> = listOf(
     AgentWorkspaceMount(mountPath = "/obsidian/user", label = "User Obsidian Vault", mode = MountAccessMode.RO),
     AgentWorkspaceMount(mountPath = "/obsidian/agent", label = "Agent Obsidian Notes", mode = MountAccessMode.RW),
 )
+
+enum class AgentTier {
+    PA,
+    HEAD_OF_DEPARTMENT,
+    AGENT,
+}
+
+fun Assistant.agentTier(): AgentTier = when {
+    isPa -> AgentTier.PA
+    isLead -> AgentTier.HEAD_OF_DEPARTMENT
+    else -> AgentTier.AGENT
+}
 
 fun Assistant.resolvedUsername(): String {
     if (isPa) return "pa"
