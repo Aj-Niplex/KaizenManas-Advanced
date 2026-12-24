@@ -193,14 +193,10 @@ private fun ConversationRow(
                 selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
             ),
             leadingContent = {
-                // 正在回复时头像会变成旋转的饼干形状
-                UIAvatar(
-                    name = assistantName,
-                    value = assistant?.avatar ?: Avatar.Dummy,
-                    loading = generating,
-                    // 头像自己会吃掉点击，转发给整行
-                    onClick = onClick,
-                    modifier = Modifier.size(48.dp),
+                KaizenCharacterAvatar(
+                    seed = (assistant?.id ?: conversation.assistantId).toString(),
+                    size = 46.dp,
+                    showStarBadge = assistant?.isLead == true,
                 )
             },
             supportingContent = {

@@ -81,7 +81,7 @@ fun SettingPreferencesGeneralPage(vm: SettingVM = koinViewModel()) {
                     "create_new_conversation_on_start",
                     true
                 )
-                var imMode by rememberSharedPreferenceBoolean(IM_MODE_PREFERENCE, false)
+                var imMode by rememberSharedPreferenceBoolean(IM_MODE_PREFERENCE, true)
                 val navController = LocalNavController.current
                 CardGroup {
                     switchItem(

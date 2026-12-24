@@ -219,7 +219,7 @@ class ChatVM(
         val reachable = chatService.isConversationPersisted(_conversationId) ||
             draft.text.isNotBlank() || draft.parts.isNotEmpty() ||
             (
-                !context.readBooleanPreference(IM_MODE_PREFERENCE, false) &&
+                !context.readBooleanPreference(IM_MODE_PREFERENCE, true) &&
                     !context.readBooleanPreference("create_new_conversation_on_start", true) &&
                     context.readStringPreference("lastConversationId") == _conversationId.toString()
                 )

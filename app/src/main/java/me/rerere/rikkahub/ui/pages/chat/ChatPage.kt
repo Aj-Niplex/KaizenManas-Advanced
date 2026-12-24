@@ -76,6 +76,14 @@ import me.rerere.hugeicons.stroke.MessageAdd01
 import me.rerere.hugeicons.stroke.MoreVertical
 import me.rerere.hugeicons.stroke.Share04
 import me.rerere.rikkahub.R
+import me.rerere.rikkahub.ui.pages.home.KaizenCharacterAvatar
+import me.rerere.rikkahub.Screen
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.BorderStroke
 import me.rerere.rikkahub.data.datastore.ChatScrollMode
 import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.data.datastore.findProvider
@@ -717,35 +725,44 @@ private fun TopBar(
             }
         },
         title = {
-            val editTitleWarning = stringResource(R.string.chat_page_edit_title_warning)
+            val navController = LocalNavController.current
+            val agentDisplayName = assistant.name.ifBlank { "Kaizen Lead" }
+            val provider = chatModel?.findProvider(providers = settings.providers, checkOverwrite = false)
             Surface(
                 onClick = {
-                    if (conversation.messageNodes.isNotEmpty()) {
-                        titleState.open(conversation.title)
-                    } else {
-                        toaster.show(editTitleWarning, type = ToastType.Warning)
-                    }
+                    navController.navigate(Screen.AssistantDetail(id = assistant.id.toString()))
                 },
-                color = Color.Transparent,
+                shape = CircleShape,
+                color = Color(0xFF141416).copy(alpha = 0.92f),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
             ) {
-                Column {
-                    val provider = chatModel?.findProvider(providers = settings.providers, checkOverwrite = false)
-                    Text(
-                        text = conversation.title.ifBlank { stringResource(R.string.chat_page_new_chat) },
-                        maxLines = 1,
-                        style = MaterialTheme.typography.bodyMedium,
-                        overflow = TextOverflow.Ellipsis,
+                Row(
+                    modifier = Modifier.padding(start = 6.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    KaizenCharacterAvatar(
+                        seed = assistant.id.toString(),
+                        size = 28.dp,
+                        showStarBadge = assistant.isLead,
                     )
-                    if (chatModel != null && provider != null) {
+                    Column {
                         Text(
-                            text = "${assistant.name.ifBlank { stringResource(R.string.assistant_page_default_assistant) }} / ${chatModel.displayName} (${provider.name})",
-                            overflow = TextOverflow.Ellipsis,
+                            text = "$agentDisplayName ›",
                             maxLines = 1,
-                            color = LocalContentColor.current.copy(0.65f),
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 8.sp,
-                            )
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = Color(0xFFF5F5F7),
+                            overflow = TextOverflow.Ellipsis,
                         )
+                        if (chatModel != null && provider != null) {
+                            Text(
+                                text = "${chatModel.displayName} · ${provider.name}",
+                                overflow = TextOverflow.Ellipsis,
+                                maxLines = 1,
+                                color = Color(0xFF8E8E93),
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                            )
+                        }
                     }
                 }
             }

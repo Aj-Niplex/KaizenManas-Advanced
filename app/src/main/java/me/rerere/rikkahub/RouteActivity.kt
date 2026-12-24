@@ -312,7 +312,7 @@ class RouteActivity : ComponentActivity() {
         val migrationState by DatabaseMigrationTracker.state.collectAsStateWithLifecycle()
 
         // IM 模式开关放在 SharedPreferences 里：启动时 Settings 可能还没读完，栈底要同步决定
-        val startScreen = if (readBooleanPreference(IM_MODE_PREFERENCE, false)) {
+        val startScreen = if (readBooleanPreference(IM_MODE_PREFERENCE, true)) {
             Screen.Home
         } else {
             Screen.Chat(
@@ -653,16 +653,7 @@ class RouteActivity : ComponentActivity() {
                         }
                     )
                     TTSController(modifier = Modifier.matchParentSize())
-                    if (BuildConfig.DEBUG) {
-                        Text(
-                            text = "[开发模式]",
-                            modifier = Modifier
-                                .align(Alignment.TopCenter)
-                                .padding(top = 4.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.error.copy(alpha = 0.7f)
-                        )
-                    }
+
                     AnimatedVisibility(
                         visible = migrationState is MigrationState.Migrating,
                         enter = fadeIn(),

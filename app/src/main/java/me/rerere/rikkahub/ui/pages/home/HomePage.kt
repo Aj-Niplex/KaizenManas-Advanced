@@ -1,10 +1,16 @@
 package me.rerere.rikkahub.ui.pages.home
 
-import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,285 +19,1129 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.FloatingToolbarDefaults
-import androidx.compose.material3.HorizontalFloatingToolbar
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.compose.collectAsLazyPagingItems
+import kotlinx.coroutines.launch
 import me.rerere.hugeicons.HugeIcons
+import me.rerere.hugeicons.stroke.Add01
 import me.rerere.hugeicons.stroke.BubbleChat
+import me.rerere.hugeicons.stroke.Key01
 import me.rerere.hugeicons.stroke.LookTop
-import me.rerere.hugeicons.stroke.MessageAdd01
+import me.rerere.hugeicons.stroke.Pin
 import me.rerere.hugeicons.stroke.Search01
+import me.rerere.hugeicons.stroke.Settings03
 import me.rerere.hugeicons.stroke.UserSettings01
-import me.rerere.rikkahub.R
 import me.rerere.rikkahub.Screen
-import me.rerere.rikkahub.data.datastore.Settings
-import me.rerere.rikkahub.ui.components.ui.UIAvatar
+import me.rerere.rikkahub.data.agent.AgentGroup
+import me.rerere.rikkahub.data.agent.KaizenAgentHub
+import me.rerere.rikkahub.data.datastore.SettingsStore
+import me.rerere.rikkahub.data.model.Assistant
+import me.rerere.rikkahub.data.model.agentVenvSlug
 import me.rerere.rikkahub.ui.context.LocalNavController
 import me.rerere.rikkahub.ui.context.LocalSettings
 import me.rerere.rikkahub.utils.navigateToChatPage
-import me.rerere.rikkahub.utils.plus
 import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.koinInject
+import kotlin.math.abs
+import kotlin.uuid.Uuid
 
-private enum class HomeTab(@StringRes val labelRes: Int, val icon: ImageVector) {
-    Conversations(R.string.home_page_tab_conversations, HugeIcons.BubbleChat),
-    Assistants(R.string.home_page_tab_assistants, HugeIcons.LookTop),
+// KaizenManas Pure AMOLED + Frosted Dark Glass Palette
+private val AmoledBlack = Color(0xFF000000)
+private val GlassSurface = Color(0xFF141416)
+private val GlassSurfaceElevated = Color(0xFF1C1C20)
+private val GlassBorder = Color.White.copy(alpha = 0.09f)
+private val GlassBorderStrong = Color.White.copy(alpha = 0.16f)
+private val TextPrimary = Color(0xFFF5F5F7)
+private val TextSecondary = Color(0xFF8E8E93)
+private val AccentGold = Color(0xFFF5A623)
+private val AccentCyan = Color(0xFF38BDF8)
+
+private val CharacterPalette = listOf(
+    Color(0xFFFF4D6D), // Coral Pink
+    Color(0xFF38BDF8), // Sky Blue
+    Color(0xFF34D399), // Mint Emerald
+    Color(0xFFA78BFA), // Soft Violet
+    Color(0xFFFBBF24), // Warm Amber
+    Color(0xFFFB7185), // Rose
+    Color(0xFF60A5FA), // Cobalt
+    Color(0xFF2DD4BF), // Teal
+)
+
+private enum class KaizenHomeTab(val label: String, val icon: ImageVector) {
+    Chats("Chats", HugeIcons.BubbleChat),
+    Agents("Agents", HugeIcons.LookTop),
 }
-
-// 内容底部给悬浮工具栏留出的高度，最后一行不会被挡住
-private val ToolbarClearance = 96.dp
 
 @Composable
 fun HomePage(vm: HomeVM = koinViewModel()) {
     val navController = LocalNavController.current
     val settings = LocalSettings.current
-    var tab by rememberSaveable { mutableStateOf(HomeTab.Conversations) }
-    var showAssistantPicker by rememberSaveable { mutableStateOf(false) }
+    val settingsStore: SettingsStore = koinInject()
+    val agentHub: KaizenAgentHub = koinInject()
+    val scope = rememberCoroutineScope()
+
+    var tab by rememberSaveable { mutableStateOf(KaizenHomeTab.Chats) }
+    var showCreateSheet by rememberSaveable { mutableStateOf(false) }
+
     val generatingIds by vm.generatingIds.collectAsStateWithLifecycle()
-    // 宽屏并排时高亮右侧正在显示的会话
+    val groups by agentHub.groups.collectAsStateWithLifecycle()
     val selectedId = if (isHomeTwoPane()) navController.currentChat?.id else null
 
-    // 每个 tab 各自记住滚动位置
     val conversationListState = rememberLazyListState()
-    val assistantGridState = rememberLazyGridState()
+    val agentListState = rememberLazyListState()
+
+    val leadAgent = remember(settings.assistants) {
+        settings.assistants.firstOrNull { it.isLead } ?: settings.assistants.firstOrNull()
+    }
+    val pinnedAgents = remember(settings.assistants, leadAgent) {
+        settings.assistants.filter { it.isPinned && it.id != leadAgent?.id }
+    }
+    val pinnedGroups = remember(groups) {
+        groups.filter { it.isPinned }
+    }
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = AmoledBlack,
+        contentColor = TextPrimary,
         topBar = {
-            Column(modifier = Modifier.statusBarsPadding()) {
-                HomeSearchBar(
-                    settings = settings,
-                    onSearch = { navController.navigate(Screen.MessageSearch) },
-                    onProfile = { navController.navigate(Screen.Profile) },
-                )
-                SectionHeader(
-                    title = stringResource(tab.labelRes),
-                    actions = {
-                        // 新建、排序、删除助手都在原来的助手管理页
-                        if (tab == HomeTab.Assistants) {
-                            IconButton(onClick = { navController.navigate(Screen.Assistant) }) {
-                                Icon(HugeIcons.UserSettings01, stringResource(R.string.assistant_page_title))
-                            }
-                        }
-                    },
-                )
-            }
+            KaizenTopBar(
+                onSearch = { navController.navigate(Screen.MessageSearch) },
+                onCreate = { showCreateSheet = true },
+                onBrandClick = {
+                    leadAgent?.let { navigateToChatPage(navController, assistantId = it.id) }
+                        ?: navController.navigate(Screen.Profile)
+                },
+            )
         },
     ) { innerPadding ->
-        Box(modifier = Modifier.fillMaxSize()) {
-            val contentPadding = innerPadding + PaddingValues(bottom = ToolbarClearance)
-            val enterSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
-            val exitSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(AmoledBlack)
+                .padding(top = innerPadding.calculateTopPadding()),
+        ) {
             AnimatedContent(
                 targetState = tab,
-                transitionSpec = { fadeIn(enterSpec) togetherWith fadeOut(exitSpec) },
-                label = "home_tab",
-            ) { current ->
-                when (current) {
-                    HomeTab.Conversations -> ConversationsTab(
-                        conversations = vm.conversations.collectAsLazyPagingItems(),
-                        generatingIds = generatingIds,
-                        selectedId = selectedId,
-                        settings = settings,
-                        listState = conversationListState,
-                        contentPadding = contentPadding,
-                        onClick = { navigateToChatPage(navController, chatId = it.id) },
-                        onTogglePinned = vm::togglePinned,
-                        onRegenerateTitle = vm::regenerateTitle,
-                        onDelete = vm::deleteConversation,
-                    )
+                transitionSpec = { fadeIn() togetherWith fadeOut() },
+                label = "kaizen_home_tab",
+            ) { currentTab ->
+                when (currentTab) {
+                    KaizenHomeTab.Chats -> {
+                        val conversations = vm.conversations.collectAsLazyPagingItems()
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            // Pinned Lead + Pinned Group Chats + Pinned Agents Showcase
+                            KaizenPinnedShowcaseRow(
+                                leadAgent = leadAgent,
+                                pinnedGroups = pinnedGroups,
+                                pinnedAgents = pinnedAgents,
+                                allAssistants = settings.assistants,
+                                onOpenAgent = { assistant ->
+                                    navigateToChatPage(navController, assistantId = assistant.id)
+                                },
+                                onOpenGroup = { group ->
+                                    val primaryId = group.memberAgentIds.firstOrNull()?.let { raw ->
+                                        runCatching { Uuid.parse(raw) }.getOrNull()
+                                    } ?: leadAgent?.id
+                                    navigateToChatPage(navController, assistantId = primaryId)
+                                },
+                                onAddNew = { showCreateSheet = true },
+                            )
 
-                    HomeTab.Assistants -> AssistantsTab(
-                        settings = settings,
-                        gridState = assistantGridState,
-                        contentPadding = contentPadding,
-                        onStartChat = { assistant ->
-                            navigateToChatPage(navController, assistantId = assistant.id)
-                        },
-                        onEdit = { assistant ->
-                            navController.navigate(Screen.AssistantDetail(id = assistant.id.toString()))
-                        },
-                    )
+                            if (groups.isNotEmpty()) {
+                                KaizenGroupStrip(
+                                    groups = groups,
+                                    assistants = settings.assistants,
+                                    onOpenGroup = { group ->
+                                        val primaryId = group.memberAgentIds.firstOrNull()?.let { raw ->
+                                            runCatching { Uuid.parse(raw) }.getOrNull()
+                                        } ?: leadAgent?.id
+                                        navigateToChatPage(navController, assistantId = primaryId)
+                                    },
+                                    onTogglePin = { agentHub.togglePinGroup(it.id) },
+                                )
+                            }
+
+                            Box(modifier = Modifier.weight(1f)) {
+                                ConversationsTab(
+                                    conversations = conversations,
+                                    generatingIds = generatingIds,
+                                    selectedId = selectedId,
+                                    settings = settings,
+                                    listState = conversationListState,
+                                    contentPadding = PaddingValues(bottom = 104.dp),
+                                    onClick = { navigateToChatPage(navController, chatId = it.id) },
+                                    onTogglePinned = vm::togglePinned,
+                                    onRegenerateTitle = vm::regenerateTitle,
+                                    onDelete = vm::deleteConversation,
+                                )
+                            }
+                        }
+                    }
+
+                    KaizenHomeTab.Agents -> {
+                        KaizenAgentsDirectory(
+                            assistants = settings.assistants,
+                            groups = groups,
+                            listState = agentListState,
+                            onChatAgent = { assistant ->
+                                navigateToChatPage(navController, assistantId = assistant.id)
+                            },
+                            onConfigureAgent = { assistant ->
+                                navController.navigate(Screen.AssistantDetail(id = assistant.id.toString()))
+                            },
+                            onOpenGroup = { group ->
+                                val primaryId = group.memberAgentIds.firstOrNull()?.let { raw ->
+                                    runCatching { Uuid.parse(raw) }.getOrNull()
+                                } ?: leadAgent?.id
+                                navigateToChatPage(navController, assistantId = primaryId)
+                            },
+                            onTogglePinGroup = { agentHub.togglePinGroup(it.id) },
+                            onCreateNew = { showCreateSheet = true },
+                        )
+                    }
                 }
             }
 
-            HomeToolbar(
-                selected = tab,
+            // Floating Frosted-Glass Bottom Navigation Pill
+            KaizenBottomGlassNav(
+                selectedTab = tab,
                 generatingCount = generatingIds.size,
-                onSelect = { tab = it },
-                // 会话不按助手区分，新建前先选助手；只有一个助手时不用选
-                onNewChat = {
-                    val only = settings.assistants.singleOrNull()
-                    if (only != null) {
-                        navigateToChatPage(navController, assistantId = only.id)
-                    } else {
-                        showAssistantPicker = true
-                    }
-                },
+                onSelectTab = { tab = it },
+                onOpenVault = { navController.navigate(Screen.SettingSecrets) },
+                onOpenSettings = { navController.navigate(Screen.Setting) },
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = innerPadding.calculateBottomPadding() + FloatingToolbarDefaults.ScreenOffset),
+                    .navigationBarsPadding()
+                    .padding(bottom = 14.dp),
             )
         }
     }
 
-    if (showAssistantPicker) {
-        NewChatAssistantSheet(
-            settings = settings,
-            onSelect = { assistant ->
-                showAssistantPicker = false
-                navigateToChatPage(navController, assistantId = assistant.id)
+    if (showCreateSheet) {
+        KaizenCreateSheet(
+            assistants = settings.assistants,
+            onDismiss = { showCreateSheet = false },
+            onCreateAgent = { name, goal, isLead, isPinned ->
+                val newAssistant = Assistant(
+                    name = name.trim().ifBlank { "Kaizen Agent" },
+                    automationGoal = goal.trim(),
+                    systemPrompt = if (goal.isNotBlank()) {
+                        "You are ${name.trim().ifBlank { "a KaizenManas AI agent" }}. Primary automation goal: ${goal.trim()}"
+                    } else {
+                        ""
+                    },
+                    isLead = isLead,
+                    isPinned = isPinned || isLead,
+                    isolatedVenvEnabled = true,
+                    shellGuardEnabled = true,
+                )
+                scope.launch {
+                    settingsStore.update { current ->
+                        val updatedList = if (isLead) {
+                            current.assistants.map { it.copy(isLead = false) } + newAssistant
+                        } else {
+                            current.assistants + newAssistant
+                        }
+                        current.copy(assistants = updatedList)
+                    }
+                }
+                showCreateSheet = false
+                navigateToChatPage(navController, assistantId = newAssistant.id)
             },
-            onDismiss = { showAssistantPicker = false },
+            onCreateGroup = { groupName, memberIds, pinGroup ->
+                val created = agentHub.createGroup(
+                    name = groupName,
+                    memberAgentIds = memberIds,
+                    isPinned = pinGroup,
+                )
+                showCreateSheet = false
+                val firstMember = created.memberAgentIds.firstOrNull()?.let {
+                    runCatching { Uuid.parse(it) }.getOrNull()
+                } ?: leadAgent?.id
+                navigateToChatPage(navController, assistantId = firstMember)
+            },
         )
     }
 }
 
-// 顶部的搜索栏：点击进入消息搜索页，右侧头像进入个人页
 @Composable
-private fun HomeSearchBar(
-    settings: Settings,
+private fun KaizenTopBar(
     onSearch: () -> Unit,
-    onProfile: () -> Unit,
-) {
-    val nickname = settings.displaySetting.userNickname.ifBlank { stringResource(R.string.user_default_name) }
-    Surface(
-        onClick = onSearch,
-        shape = SearchBarDefaults.inputFieldShape,
-        color = SearchBarDefaults.colors().containerColor,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-            .height(SearchBarDefaults.InputFieldHeight),
-    ) {
-        Row(
-            modifier = Modifier.padding(start = 16.dp, end = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = HugeIcons.Search01,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.width(16.dp))
-            Text(
-                text = stringResource(R.string.chat_page_search_chats),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            UIAvatar(
-                name = nickname,
-                value = settings.displaySetting.userAvatar,
-                onClick = onProfile,
-                modifier = Modifier.size(36.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun SectionHeader(
-    title: String,
-    actions: @Composable () -> Unit,
+    onCreate: () -> Unit,
+    onBrandClick: () -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .padding(start = 16.dp, end = 8.dp),
+            .background(AmoledBlack)
+            .statusBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleLargeEmphasized,
-            modifier = Modifier.weight(1f),
-        )
-        actions()
+        // Left circular glass Search button
+        Surface(
+            onClick = onSearch,
+            shape = CircleShape,
+            color = GlassSurface,
+            border = BorderStroke(1.dp, GlassBorder),
+            modifier = Modifier.size(44.dp),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = HugeIcons.Search01,
+                    contentDescription = "Search",
+                    tint = TextPrimary,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+
+        // Center frosted glass KaizenManas brand pill
+        Surface(
+            onClick = onBrandClick,
+            shape = CircleShape,
+            color = GlassSurface,
+            border = BorderStroke(1.dp, GlassBorderStrong),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(
+                            Brush.linearGradient(listOf(AccentCyan, Color(0xFFA78BFA)))
+                        ),
+                )
+                Text(
+                    text = "KaizenManas",
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 0.3.sp,
+                    ),
+                    color = TextPrimary,
+                )
+            }
+        }
+
+        // Right circular glass + Create Agent / Group button
+        Surface(
+            onClick = onCreate,
+            shape = CircleShape,
+            color = GlassSurface,
+            border = BorderStroke(1.dp, GlassBorder),
+            modifier = Modifier.size(44.dp),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = HugeIcons.Add01,
+                    contentDescription = "New Agent or Group",
+                    tint = TextPrimary,
+                    modifier = Modifier.size(21.dp),
+                )
+            }
+        }
     }
 }
 
-// 悬浮工具栏：只放 tab 图标，选中的图标底下是圆形高亮；新会话 FAB 挨在右边
 @Composable
-private fun HomeToolbar(
-    selected: HomeTab,
+private fun KaizenPinnedShowcaseRow(
+    leadAgent: Assistant?,
+    pinnedGroups: List<AgentGroup>,
+    pinnedAgents: List<Assistant>,
+    allAssistants: List<Assistant>,
+    onOpenAgent: (Assistant) -> Unit,
+    onOpenGroup: (AgentGroup) -> Unit,
+    onAddNew: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        if (leadAgent != null) {
+            PinnedShowcaseItem(
+                label = leadAgent.name.ifBlank { "Kaizen Lead" },
+                isLead = true,
+                onClick = { onOpenAgent(leadAgent) },
+            ) {
+                KaizenCharacterAvatar(
+                    seed = leadAgent.id.toString(),
+                    size = 58.dp,
+                    showStarBadge = true,
+                )
+            }
+        }
+
+        pinnedGroups.forEach { group ->
+            PinnedShowcaseItem(
+                label = group.name,
+                isLead = false,
+                onClick = { onOpenGroup(group) },
+            ) {
+                KaizenGroupClusterAvatar(
+                    seeds = group.memberAgentIds.ifEmpty { listOf(group.id) },
+                    size = 58.dp,
+                )
+            }
+        }
+
+        pinnedAgents.forEach { agent ->
+            PinnedShowcaseItem(
+                label = agent.name.ifBlank { "Agent" },
+                isLead = false,
+                onClick = { onOpenAgent(agent) },
+            ) {
+                KaizenCharacterAvatar(
+                    seed = agent.id.toString(),
+                    size = 58.dp,
+                    showStarBadge = false,
+                )
+            }
+        }
+
+        // Quick "+" Add Agent tile in showcase
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier
+                .width(68.dp)
+                .clickable(onClick = onAddNew),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(58.dp)
+                    .clip(CircleShape)
+                    .background(GlassSurface)
+                    .border(1.dp, GlassBorderStrong, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = HugeIcons.Add01,
+                    contentDescription = "New Agent",
+                    tint = TextSecondary,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "New AI",
+                style = MaterialTheme.typography.labelSmall,
+                color = TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+    HorizontalDivider(
+        color = Color.White.copy(alpha = 0.06f),
+        thickness = 0.5.dp,
+        modifier = Modifier.padding(top = 4.dp),
+    )
+}
+
+@Composable
+private fun PinnedShowcaseItem(
+    label: String,
+    isLead: Boolean,
+    onClick: () -> Unit,
+    avatar: @Composable () -> Unit,
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .width(68.dp)
+            .clickable(onClick = onClick),
+    ) {
+        avatar()
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = if (isLead) FontWeight.SemiBold else FontWeight.Medium,
+            ),
+            color = if (isLead) TextPrimary else TextSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+@Composable
+private fun KaizenGroupStrip(
+    groups: List<AgentGroup>,
+    assistants: List<Assistant>,
+    onOpenGroup: (AgentGroup) -> Unit,
+    onTogglePin: (AgentGroup) -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        groups.forEach { group ->
+            val memberNames = group.memberAgentIds.mapNotNull { id ->
+                assistants.firstOrNull { it.id.toString() == id }?.name?.ifBlank { "Agent" }
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onOpenGroup(group) }
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                KaizenGroupClusterAvatar(
+                    seeds = group.memberAgentIds.ifEmpty { listOf(group.id) },
+                    size = 46.dp,
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = group.name,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = if (memberNames.isNotEmpty()) {
+                            memberNames.joinToString(", ")
+                        } else {
+                            group.description.ifBlank { "Multi-agent group chat" }
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                IconButton(onClick = { onTogglePin(group) }) {
+                    Icon(
+                        imageVector = HugeIcons.Pin,
+                        contentDescription = "Pin Group",
+                        tint = if (group.isPinned) AccentGold else TextSecondary.copy(alpha = 0.5f),
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun KaizenAgentsDirectory(
+    assistants: List<Assistant>,
+    groups: List<AgentGroup>,
+    listState: androidx.compose.foundation.lazy.LazyListState,
+    onChatAgent: (Assistant) -> Unit,
+    onConfigureAgent: (Assistant) -> Unit,
+    onOpenGroup: (AgentGroup) -> Unit,
+    onTogglePinGroup: (AgentGroup) -> Unit,
+    onCreateNew: () -> Unit,
+) {
+    LazyColumn(
+        state = listState,
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 108.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = "AI Agents (${assistants.size})",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = TextPrimary,
+                )
+                Surface(
+                    onClick = onCreateNew,
+                    shape = CircleShape,
+                    color = GlassSurfaceElevated,
+                    border = BorderStroke(1.dp, GlassBorderStrong),
+                ) {
+                    Text(
+                        text = "+ New Agent",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = AccentCyan,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
+                }
+            }
+        }
+
+        items(assistants, key = { it.id.toString() }) { assistant ->
+            Surface(
+                onClick = { onChatAgent(assistant) },
+                shape = RoundedCornerShape(18.dp),
+                color = GlassSurface,
+                border = BorderStroke(1.dp, if (assistant.isLead) AccentGold.copy(alpha = 0.35f) else GlassBorder),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    KaizenCharacterAvatar(
+                        seed = assistant.id.toString(),
+                        size = 48.dp,
+                        showStarBadge = assistant.isLead,
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = assistant.name.ifBlank { "Kaizen Agent" },
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (assistant.isLead) {
+                                Text(
+                                    text = "★ LEAD",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = AccentGold,
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = assistant.automationGoal.ifBlank {
+                                ".venv: ${assistant.agentVenvSlug()} • ${assistant.secretPolicies.size} key policies"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    IconButton(onClick = { onConfigureAgent(assistant) }) {
+                        Icon(
+                            imageVector = HugeIcons.UserSettings01,
+                            contentDescription = "Agent Profile & Permissions",
+                            tint = TextSecondary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        if (groups.isNotEmpty()) {
+            item {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "Group Chats (${groups.size})",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = TextPrimary,
+                )
+            }
+            items(groups, key = { it.id }) { group ->
+                Surface(
+                    onClick = { onOpenGroup(group) },
+                    shape = RoundedCornerShape(18.dp),
+                    color = GlassSurface,
+                    border = BorderStroke(1.dp, GlassBorder),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        KaizenGroupClusterAvatar(
+                            seeds = group.memberAgentIds.ifEmpty { listOf(group.id) },
+                            size = 46.dp,
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = group.name,
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = TextPrimary,
+                            )
+                            Text(
+                                text = "${group.memberAgentIds.size} agents",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSecondary,
+                            )
+                        }
+                        IconButton(onClick = { onTogglePinGroup(group) }) {
+                            Icon(
+                                imageVector = HugeIcons.Pin,
+                                contentDescription = "Pin",
+                                tint = if (group.isPinned) AccentGold else TextSecondary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun KaizenBottomGlassNav(
+    selectedTab: KaizenHomeTab,
     generatingCount: Int,
-    onSelect: (HomeTab) -> Unit,
-    onNewChat: () -> Unit,
+    onSelectTab: (KaizenHomeTab) -> Unit,
+    onOpenVault: () -> Unit,
+    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    HorizontalFloatingToolbar(
-        expanded = true,
+    Surface(
+        shape = CircleShape,
+        color = GlassSurface.copy(alpha = 0.94f),
+        border = BorderStroke(1.dp, GlassBorderStrong),
+        shadowElevation = 12.dp,
         modifier = modifier,
-        // 默认的 surfaceContainer 在深色模式下和背景几乎分不开，提高一档；
-        // 颜色从弱到强：工具栏中性色 → 选中 tab 用 primaryContainer → FAB 用 primary
-        colors = FloatingToolbarDefaults.standardFloatingToolbarColors(
-            toolbarContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-            fabContainerColor = MaterialTheme.colorScheme.primary,
-            fabContentColor = MaterialTheme.colorScheme.onPrimary,
-        ),
-        floatingActionButton = {
-            FloatingToolbarDefaults.StandardFloatingActionButton(
-                onClick = onNewChat,
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-            ) {
-                Icon(HugeIcons.MessageAdd01, stringResource(R.string.history_page_new_conversation))
-            }
-        },
     ) {
-        HomeTab.entries.forEach { item ->
-            IconToggleButton(
-                checked = item == selected,
-                onCheckedChange = { onSelect(item) },
-                shapes = IconButtonDefaults.toggleableShapes(shape = CircleShape, checkedShape = CircleShape),
-                colors = IconButtonDefaults.iconToggleButtonColors(
-                    checkedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                    checkedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                ),
-                modifier = Modifier.size(48.dp),
-            ) {
-                // 有会话正在回复时，会话图标上显示个数，相当于 IM 的未读角标
-                BadgedBox(
-                    badge = {
-                        if (item == HomeTab.Conversations && generatingCount > 0) {
-                            Badge { Text(generatingCount.toString()) }
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            KaizenNavPillItem(
+                icon = HugeIcons.BubbleChat,
+                label = "Chats",
+                selected = selectedTab == KaizenHomeTab.Chats,
+                badgeCount = generatingCount,
+                onClick = { onSelectTab(KaizenHomeTab.Chats) },
+            )
+            KaizenNavPillItem(
+                icon = HugeIcons.LookTop,
+                label = "Agents",
+                selected = selectedTab == KaizenHomeTab.Agents,
+                badgeCount = 0,
+                onClick = { onSelectTab(KaizenHomeTab.Agents) },
+            )
+            KaizenNavPillItem(
+                icon = HugeIcons.Key01,
+                label = "Vault",
+                selected = false,
+                badgeCount = 0,
+                onClick = onOpenVault,
+            )
+            KaizenNavPillItem(
+                icon = HugeIcons.Settings03,
+                label = "Settings",
+                selected = false,
+                badgeCount = 0,
+                onClick = onOpenSettings,
+            )
+        }
+    }
+}
+
+@Composable
+private fun KaizenNavPillItem(
+    icon: ImageVector,
+    label: String,
+    selected: Boolean,
+    badgeCount: Int,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = if (selected) Color.White.copy(alpha = 0.14f) else Color.Transparent,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            BadgedBox(
+                badge = {
+                    if (badgeCount > 0) {
+                        Badge(containerColor = AccentCyan, contentColor = AmoledBlack) {
+                            Text(badgeCount.toString())
                         }
-                    },
+                    }
+                },
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = if (selected) TextPrimary else TextSecondary,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            if (selected) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = TextPrimary,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Playful colorful character avatar rendered directly in Compose Canvas
+ * (distinct shape + expressive eyes + optional gold Lead star badge).
+ */
+@Composable
+fun KaizenCharacterAvatar(
+    seed: String,
+    size: Dp,
+    showStarBadge: Boolean = false,
+) {
+    val hash = abs(seed.hashCode())
+    val color = CharacterPalette[hash % CharacterPalette.size]
+    val shapeType = hash % 4
+
+    Box(modifier = Modifier.size(size)) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = this.size.width
+            val h = this.size.height
+            when (shapeType) {
+                0 -> {
+                    // Playful rounded-squircle buddy
+                    drawRoundRect(
+                        color = color,
+                        topLeft = Offset(w * 0.08f, h * 0.08f),
+                        size = Size(w * 0.84f, h * 0.84f),
+                        cornerRadius = CornerRadius(w * 0.28f, h * 0.28f),
+                    )
+                }
+                1 -> {
+                    // Soft triangle/cone buddy
+                    val path = Path().apply {
+                        moveTo(w * 0.50f, h * 0.08f)
+                        lineTo(w * 0.90f, h * 0.86f)
+                        lineTo(w * 0.10f, h * 0.86f)
+                        close()
+                    }
+                    drawPath(path, color = color)
+                }
+                2 -> {
+                    // Circle buddy
+                    drawCircle(color = color, radius = w * 0.44f, center = Offset(w * 0.5f, h * 0.5f))
+                }
+                else -> {
+                    // Briefcase / pill buddy
+                    drawRoundRect(
+                        color = color,
+                        topLeft = Offset(w * 0.06f, h * 0.16f),
+                        size = Size(w * 0.88f, h * 0.72f),
+                        cornerRadius = CornerRadius(w * 0.24f, h * 0.24f),
+                    )
+                }
+            }
+            // Expressive eyes
+            val eyeY = h * 0.50f
+            val eyeR = w * 0.105f
+            val pupilR = w * 0.052f
+            drawCircle(Color.White, radius = eyeR, center = Offset(w * 0.37f, eyeY))
+            drawCircle(Color.White, radius = eyeR, center = Offset(w * 0.63f, eyeY))
+            drawCircle(AmoledBlack, radius = pupilR, center = Offset(w * 0.38f, eyeY))
+            drawCircle(AmoledBlack, radius = pupilR, center = Offset(w * 0.64f, eyeY))
+        }
+
+        if (showStarBadge) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .size(size * 0.36f)
+                    .clip(CircleShape)
+                    .background(AccentGold)
+                    .border(1.5.dp, AmoledBlack, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "★",
+                    color = AmoledBlack,
+                    fontSize = (size.value * 0.21f).sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 2x2 mini colored character cluster for Group Chats (matching the user's reference screenshot).
+ */
+@Composable
+fun KaizenGroupClusterAvatar(
+    seeds: List<String>,
+    size: Dp,
+) {
+    val padded = (0 until 4).map { idx ->
+        seeds.getOrElse(idx) { "group-slot-$idx-${seeds.firstOrNull().orEmpty()}" }
+    }
+    val cellSize = (size - 3.dp) / 2
+    Column(
+        modifier = Modifier.size(size),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            KaizenCharacterAvatar(seed = padded[0], size = cellSize)
+            KaizenCharacterAvatar(seed = padded[1], size = cellSize)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            KaizenCharacterAvatar(seed = padded[2], size = cellSize)
+            KaizenCharacterAvatar(seed = padded[3], size = cellSize)
+        }
+    }
+}
+
+@Composable
+private fun KaizenCreateSheet(
+    assistants: List<Assistant>,
+    onDismiss: () -> Unit,
+    onCreateAgent: (name: String, automationGoal: String, isLead: Boolean, isPinned: Boolean) -> Unit,
+    onCreateGroup: (groupName: String, memberIds: List<String>, isPinned: Boolean) -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var selectedTab by remember { mutableIntStateOf(0) }
+
+    var agentName by remember { mutableStateOf("") }
+    var automationGoal by remember { mutableStateOf("") }
+    var isLead by remember { mutableStateOf(false) }
+    var isPinned by remember { mutableStateOf(true) }
+
+    var groupName by remember { mutableStateOf("") }
+    var pinGroup by remember { mutableStateOf(true) }
+    val selectedMembers = remember { mutableStateListOf<String>() }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = GlassSurface,
+        contentColor = TextPrimary,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            TabRow(
+                selectedTabIndex = selectedTab,
+                containerColor = Color.Transparent,
+                contentColor = TextPrimary,
+            ) {
+                Tab(
+                    selected = selectedTab == 0,
+                    onClick = { selectedTab = 0 },
+                    text = { Text("New AI Agent") },
+                )
+                Tab(
+                    selected = selectedTab == 1,
+                    onClick = { selectedTab = 1 },
+                    text = { Text("New Group Chat") },
+                )
+            }
+
+            if (selectedTab == 0) {
+                Text(
+                    text = "What do you want to do or automate with this AI?",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = TextPrimary,
+                )
+                OutlinedTextField(
+                    value = agentName,
+                    onValueChange = { agentName = it },
+                    label = { Text("Agent name (e.g. Obsidian, Python Expert)") },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = AccentCyan,
+                        unfocusedBorderColor = GlassBorderStrong,
+                        focusedTextColor = TextPrimary,
+                        unfocusedTextColor = TextPrimary,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = automationGoal,
+                    onValueChange = { automationGoal = it },
+                    label = { Text("Automation goal & responsibilities") },
+                    minLines = 3,
+                    maxLines = 5,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = AccentCyan,
+                        unfocusedBorderColor = GlassBorderStrong,
+                        focusedTextColor = TextPrimary,
+                        unfocusedTextColor = TextPrimary,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Icon(item.icon, contentDescription = stringResource(item.labelRes))
+                    Text("Set as ★ Lead Agent", color = TextPrimary, style = MaterialTheme.typography.bodyMedium)
+                    Switch(checked = isLead, onCheckedChange = { isLead = it })
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text("Pin to top showcase", color = TextPrimary, style = MaterialTheme.typography.bodyMedium)
+                    Switch(checked = isPinned, onCheckedChange = { isPinned = it })
+                }
+                Button(
+                    onClick = { onCreateAgent(agentName, automationGoal, isLead, isPinned) },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = TextPrimary,
+                        contentColor = AmoledBlack,
+                    ),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
+                ) {
+                    Text("Create Agent & Start Chat", fontWeight = FontWeight.SemiBold)
+                }
+            } else {
+                Text(
+                    text = "Create Multi-Agent Group Chat",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = TextPrimary,
+                )
+                OutlinedTextField(
+                    value = groupName,
+                    onValueChange = { groupName = it },
+                    label = { Text("Group name (e.g. Hermes, Manus call-out)") },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = AccentCyan,
+                        unfocusedBorderColor = GlassBorderStrong,
+                        focusedTextColor = TextPrimary,
+                        unfocusedTextColor = TextPrimary,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    text = "Select member agents",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = TextSecondary,
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    assistants.forEach { assistant ->
+                        val idStr = assistant.id.toString()
+                        val picked = idStr in selectedMembers
+                        FilterChip(
+                            selected = picked,
+                            onClick = {
+                                if (picked) selectedMembers.remove(idStr) else selectedMembers.add(idStr)
+                            },
+                            label = { Text(assistant.name.ifBlank { "Agent" }) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = AccentCyan.copy(alpha = 0.2f),
+                                selectedLabelColor = AccentCyan,
+                            ),
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text("Pin group to top showcase", color = TextPrimary, style = MaterialTheme.typography.bodyMedium)
+                    Switch(checked = pinGroup, onCheckedChange = { pinGroup = it })
+                }
+                Button(
+                    onClick = {
+                        onCreateGroup(
+                            groupName.ifBlank { "New Group Chat" },
+                            selectedMembers.toList(),
+                            pinGroup,
+                        )
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = TextPrimary,
+                        contentColor = AmoledBlack,
+                    ),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
+                ) {
+                    Text("Create Group Chat", fontWeight = FontWeight.SemiBold)
                 }
             }
         }
