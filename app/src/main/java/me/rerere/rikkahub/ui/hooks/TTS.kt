@@ -108,7 +108,10 @@ interface CustomTtsState {
     fun skipNext()
 
     /** Fast forward current playback by [ms]. */
-    fun fastForward(ms: Long = 5_000)
+    fun fastForward(ms: Long = 15_000)
+
+    /** Rewind current playback by [ms]. */
+    fun rewind(ms: Long = 15_000)
 
     /** Set playback [speed]. */
     fun setSpeed(speed: Float)
@@ -167,6 +170,10 @@ private class CustomTtsStateImpl(
 
     override fun fastForward(ms: Long) {
         controller.fastForward(ms)
+    }
+
+    override fun rewind(ms: Long) {
+        controller.rewind(ms)
     }
 
     override fun setSpeed(speed: Float) {
