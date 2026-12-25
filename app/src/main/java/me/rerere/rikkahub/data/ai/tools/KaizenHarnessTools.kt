@@ -37,6 +37,7 @@ import me.rerere.rikkahub.data.model.agentTier
 import me.rerere.rikkahub.data.model.agentVenvSlug
 import me.rerere.rikkahub.data.model.resolvedUsername
 import me.rerere.rikkahub.data.repository.ConversationRepository
+import me.rerere.rikkahub.data.repository.WorkspaceRepository
 import me.rerere.rikkahub.data.secret.normalizeSecretAlias
 import kotlin.uuid.Uuid
 
@@ -60,10 +61,14 @@ fun createKaizenHarnessTools(
     agentHub: KaizenAgentHub,
     conversationRepository: ConversationRepository,
     mediaGenerationManager: MediaGenerationManager,
+    workspaceRepository: WorkspaceRepository,
 ): List<Tool> = buildList {
     add(buildListAgentsAndGroupsTool(settingsStore, agentHub))
     if (currentAssistant.isPa || currentAssistant.isLead) add(buildCreateAgentTool(currentAssistant, settingsStore))
-    if (currentAssistant.isPa) add(buildCreateHeadOfDepartmentTool(settingsStore))
+    if (currentAssistant.isPa) {
+        add(buildCreateHeadOfDepartmentTool(settingsStore))
+        add(buildRequestWorkspaceOrVaultTool(context, settingsStore, workspaceRepository))
+    }
     add(buildCreateGroupTool(agentHub))
     add(buildSendAgentDmTool(currentAssistant, conversationId, settingsStore, agentHub))
     add(buildConfigureAgentPermissionsTool(currentAssistant, settingsStore))
@@ -882,6 +887,19 @@ private fun normalizeObsidianVaultKey(vault: String): String = when (vault.trim(
 
 private fun resolveObsidianVaultDir(context: Context, vault: String): File {
     val cleanVault = normalizeObsidianVaultKey(vault)
+    val settings = org.koin.core.context.GlobalContext.getOrNull()
+        ?.getOrNull<SettingsStore>()
+        ?.settingsFlow
+        ?.value
+    val customPath = when (cleanVault) {
+        "user" -> settings?.userObsidianVaultPath?.trim().orEmpty()
+        "agent" -> settings?.agentObsidianVaultPath?.trim().orEmpty()
+        else -> ""
+    }
+    if (customPath.isNotBlank()) {
+        val customDir = File(customPath)
+        if (customDir.isDirectory || customDir.mkdirs()) return customDir
+    }
     return File(File(context.filesDir, "obsidian_vaults"), cleanVault).apply { mkdirs() }
 }
 
@@ -1389,5 +1407,90 @@ private fun buildCreateHeadOfDepartmentTool(
             put("reportsTo", "@pa")
         }
         listOf(UIMessagePart.Text(payload.toString()))
+    },
+)
+
+private fun buildRequestWorkspaceOrVaultTool(
+    context: Context,
+    settingsStore: SettingsStore,
+    workspaceRepository: WorkspaceRepository,
+): Tool = Tool(
+    name = "request_workspace_or_vault",
+    description = "PA tool (requires user approval): ask the user to approve creating a new Linux Workspace or connecting/initializing a User or Agent Obsidian Vault.",
+    parameters = {
+        InputSchema.Obj(
+            properties = buildJsonObject {
+                put("kind", buildJsonObject {
+                    put("type", "string")
+                    put("description", "One of: 'workspace', 'user_obsidian_vault', or 'agent_obsidian_vault'")
+                })
+                put("name", buildJsonObject {
+                    put("type", "string")
+                    put("description", "Display name for the new workspace or vault (e.g. 'Python Lab', 'Study Vault')")
+                })
+                put("path", buildJsonObject {
+                    put("type", "string")
+                    put("description", "Optional custom storage directory path (e.g. '/storage/emulated/0/Documents/MyVault'). Leave blank for default managed location.")
+                })
+                put("reason", buildJsonObject {
+                    put("type", "string")
+                    put("description", "Short explanation shown to the user for why PA is requesting this workspace or vault")
+                })
+            },
+            required = listOf("kind", "name", "reason"),
+        )
+    },
+    needsApproval = { true },
+    execute = { args ->
+        val obj = args.jsonObject
+        val kind = obj["kind"]?.jsonPrimitive?.contentOrNull?.trim()?.lowercase().orEmpty()
+        val name = obj["name"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty().ifBlank { "Kaizen Workspace" }
+        val customPath = obj["path"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        val reason = obj["reason"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        when (kind) {
+            "workspace" -> {
+                val created = workspaceRepository.create(
+                    name = name,
+                    customRootPath = customPath.ifBlank { null },
+                )
+                val payload = buildJsonObject {
+                    put("approved", true)
+                    put("kind", "workspace")
+                    put("workspaceId", created.id)
+                    put("name", created.name)
+                    put("customRootPath", customPath)
+                    put("reason", reason)
+                    put("note", "Workspace created! Attach it to an agent or open Workspaces to initialize the shared rootfs.")
+                }
+                listOf(UIMessagePart.Text(payload.toString()))
+            }
+            "user_obsidian_vault", "agent_obsidian_vault" -> {
+                val isUser = kind == "user_obsidian_vault"
+                val vaultKey = if (isUser) "user" else "agent"
+                val targetDir = if (customPath.isNotBlank()) {
+                    File(customPath).apply { mkdirs() }
+                } else {
+                    File(File(context.filesDir, "obsidian_vaults"), vaultKey).apply { mkdirs() }
+                }
+                val readme = File(targetDir, "README.md")
+                if (!readme.exists()) {
+                    readme.writeText("# $name\n\nInitialized by Kaizen PA (@pa).\nReason: $reason\n")
+                }
+                settingsStore.update { s ->
+                    if (isUser) s.copy(userObsidianVaultPath = targetDir.absolutePath)
+                    else s.copy(agentObsidianVaultPath = targetDir.absolutePath)
+                }
+                val payload = buildJsonObject {
+                    put("approved", true)
+                    put("kind", kind)
+                    put("vault", vaultKey)
+                    put("name", name)
+                    put("path", targetDir.absolutePath)
+                    put("reason", reason)
+                }
+                listOf(UIMessagePart.Text(payload.toString()))
+            }
+            else -> error("Invalid kind '$kind'. Expected 'workspace', 'user_obsidian_vault', or 'agent_obsidian_vault'.")
+        }
     },
 )
