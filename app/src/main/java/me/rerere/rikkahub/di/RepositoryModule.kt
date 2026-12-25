@@ -83,16 +83,30 @@ val repositoryModule = module {
                     source = File(context.filesDir, FileFolders.UPLOAD).apply { mkdirs() },
                     target = "/upload",
                 ),
-                WorkspaceBindMount(
-                    source = File(context.filesDir, "obsidian_vaults/user").apply { mkdirs() },
-                    target = "/obsidian/user",
-                    writable = false,
-                ),
-                WorkspaceBindMount(
-                    source = File(context.filesDir, "obsidian_vaults/agent").apply { mkdirs() },
-                    target = "/obsidian/agent",
-                    writable = true,
-                ),
+                run {
+                    val customUser = get<me.rerere.rikkahub.data.datastore.SettingsStore>()
+                        .settingsFlow.value.userObsidianVaultPath.trim()
+                    val userDir = customUser.takeIf { it.isNotBlank() }?.let(::File)
+                        ?.takeIf { it.isDirectory || it.mkdirs() }
+                        ?: File(context.filesDir, "obsidian_vaults/user").apply { mkdirs() }
+                    WorkspaceBindMount(
+                        source = userDir,
+                        target = "/obsidian/user",
+                        writable = true,
+                    )
+                },
+                run {
+                    val customAgent = get<me.rerere.rikkahub.data.datastore.SettingsStore>()
+                        .settingsFlow.value.agentObsidianVaultPath.trim()
+                    val agentDir = customAgent.takeIf { it.isNotBlank() }?.let(::File)
+                        ?.takeIf { it.isDirectory || it.mkdirs() }
+                        ?: File(context.filesDir, "obsidian_vaults/agent").apply { mkdirs() }
+                    WorkspaceBindMount(
+                        source = agentDir,
+                        target = "/obsidian/agent",
+                        writable = true,
+                    )
+                },
             ),
         )
     }
