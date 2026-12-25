@@ -56,6 +56,10 @@ class WorkspaceRepository(
 
     suspend fun checkIntegrity() = withContext(Dispatchers.IO) {
         val workspaces = dao.getAll()
+        // Promote any existing per-workspace rootfs into the shared global rootfs once
+        manager.migrateLegacyRootfsIfNeeded(
+            workspaces.filter { it.capabilities().rootfs }.map { it.root }
+        )
         for (workspace in workspaces) {
             // 文件不在本机的工作区 (如远程) 没有本地目录和 Rootfs
             if (!workspace.capabilities().localFiles) continue
@@ -70,8 +74,11 @@ class WorkspaceRepository(
                 continue
             }
             val statusName = workspace.shellStatus
-            if ((statusName == WorkspaceShellStatus.READY.name || statusName == WorkspaceShellStatus.INSTALLING.name) &&
-                !manager.hasRootfs(workspace.root)
+            val hasRootfs = manager.hasRootfs(workspace.root)
+            if (hasRootfs && workspace.capabilities().rootfs && statusName != WorkspaceShellStatus.READY.name) {
+                updateShellState(workspace.id, WorkspaceShellStatus.READY.name)
+            } else if ((statusName == WorkspaceShellStatus.READY.name || statusName == WorkspaceShellStatus.INSTALLING.name) &&
+                !hasRootfs
             ) {
                 Log.w(TAG, "Rootfs missing, resetting shell status: id=${workspace.id}")
                 updateShellState(workspace.id, WorkspaceShellStatus.DISABLED.name)
@@ -93,15 +100,21 @@ class WorkspaceRepository(
             ?.takeIf { it.isNotBlank() }
             ?.let { raw -> if (raw.startsWith("/")) raw.trimEnd('/') else "/$raw".trimEnd('/') }
             ?: id
+        manager.ensureWorkspace(resolvedRoot)
+        val initialShellStatus = if (manager.hasRootfs(resolvedRoot)) {
+            WorkspaceShellStatus.READY.name
+        } else {
+            WorkspaceShellStatus.DISABLED.name
+        }
         val workspace = WorkspaceEntity(
             id = id,
             name = finalName,
             root = resolvedRoot,
+            shellStatus = initialShellStatus,
             createdAt = now,
             updatedAt = now,
             lastAccessAt = null,
         )
-        manager.ensureWorkspace(workspace.root)
         dao.upsert(workspace)
         return workspace
     }
@@ -222,7 +235,14 @@ class WorkspaceRepository(
             runInterruptible(Dispatchers.IO) {
                 rootfsInstaller.install(workspace.root, url, onProgress)
             }
-            updateShellState(workspace, WorkspaceShellStatus.READY.name)
+            // Shared rootfs is now ready for all local workspaces
+            dao.getAll()
+                .filter { it.capabilities().rootfs }
+                .forEach { local ->
+                    if (manager.workspaceDir(local.root).exists()) {
+                        updateShellState(local.id, WorkspaceShellStatus.READY.name)
+                    }
+                }
             return true
         } catch (e: CancellationException) {
             withContext(NonCancellable) {
