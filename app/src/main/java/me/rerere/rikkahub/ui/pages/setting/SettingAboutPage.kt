@@ -217,9 +217,9 @@ fun SettingAboutPage() {
                             headlineContent = { Text(stringResource(R.string.about_page_github)) },
                         )
                         item(
-                            onClick = { context.openUrl("https://github.com/Aj-Niplex/KaizenManas-Advanced/blob/kaizenmanas-v1/LICENSE") },
+                            onClick = { context.openUrl("https://github.com/Aj-Niplex/KaizenManas-Advanced/blob/main/LICENSE") },
                             leadingContent = { CardGroupIcon(HugeIcons.File02, containerColor = containerColor, contentColor = contentColor) },
-                            supportingContent = { Text("https://github.com/Aj-Niplex/KaizenManas-Advanced/blob/kaizenmanas-v1/LICENSE") },
+                            supportingContent = { Text("https://github.com/Aj-Niplex/KaizenManas-Advanced/blob/main/LICENSE") },
                             headlineContent = { Text(stringResource(R.string.about_page_license)) },
                         )
                     }
