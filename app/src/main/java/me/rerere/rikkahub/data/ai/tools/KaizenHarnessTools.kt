@@ -25,6 +25,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import me.rerere.ai.core.InputSchema
 import me.rerere.ai.core.Tool
+import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.rikkahub.data.agent.KaizenAgentHub
 import me.rerere.rikkahub.data.datastore.SettingsStore
@@ -39,6 +40,10 @@ import me.rerere.rikkahub.data.model.resolvedUsername
 import me.rerere.rikkahub.data.repository.ConversationRepository
 import me.rerere.rikkahub.data.repository.WorkspaceRepository
 import me.rerere.rikkahub.data.secret.normalizeSecretAlias
+import java.time.Instant
+import me.rerere.ai.core.MessageRole
+import me.rerere.rikkahub.data.model.Conversation
+import me.rerere.rikkahub.data.model.MessageNode
 import kotlin.uuid.Uuid
 
 private const val MAX_DELEGATION_HOPS = 4
@@ -70,8 +75,12 @@ fun createKaizenHarnessTools(
         add(buildRequestWorkspaceOrVaultTool(context, settingsStore, workspaceRepository))
     }
     add(buildCreateGroupTool(agentHub))
-    add(buildSendAgentDmTool(currentAssistant, conversationId, settingsStore, agentHub))
+    add(buildSendAgentDmTool(currentAssistant, conversationId, settingsStore, agentHub, conversationRepository))
     add(buildConfigureAgentPermissionsTool(currentAssistant, settingsStore))
+    add(buildListAvailableModelsTool(settingsStore))
+    if (currentAssistant.isPa || currentAssistant.isLead) {
+        add(buildConfigureAgentModelTool(currentAssistant, settingsStore))
+    }
     add(buildTodoManageTool(currentAssistant, agentHub))
     add(buildSessionSearchTool(conversationRepository))
     add(buildGenerateImageTool(context, settingsStore, mediaGenerationManager))
@@ -271,6 +280,7 @@ private fun buildSendAgentDmTool(
     conversationId: Uuid,
     settingsStore: SettingsStore,
     agentHub: KaizenAgentHub,
+    conversationRepository: ConversationRepository,
 ): Tool = Tool(
     name = "send_agent_dm",
     description = "Send a direct message / delegation request to another KaizenManas agent following the 3-tier org hierarchy (PA <-> HoD <-> Tier-3 within same department). Records activity for the inline 'Chatted with N agents >' popup and enforces MAX_DELEGATION_HOPS.",
@@ -353,14 +363,63 @@ private fun buildSendAgentDmTool(
             transcript = message,
             hopDepth = nextHopDepth,
         )
+
+        // Persist the DM visibly inside the target agent's own DM conversation so the user sees it!
+        val senderHandle = "@${currentAssistant.resolvedUsername()}"
+        val dmNode = MessageNode.of(
+            UIMessage(
+                role = MessageRole.USER,
+                parts = listOf(
+                    UIMessagePart.Text(
+                        "**[DM from $senderHandle (${currentAssistant.name.ifBlank { "Lead" }})]**\n\n$message"
+                    )
+                ),
+            )
+        )
+        val ackNode = MessageNode.of(
+            UIMessage(
+                role = MessageRole.ASSISTANT,
+                parts = listOf(
+                    UIMessagePart.Text(
+                        "Received delegation from **$senderHandle**: _${summary}_\n\nReady in this thread — open or reply here anytime to continue execution."
+                    )
+                ),
+            )
+        )
+        val existingTargetConv = runCatching {
+            conversationRepository.getRecentConversations(target.id, limit = 1).firstOrNull()
+        }.getOrNull()
+        val persistedConvId = if (existingTargetConv != null) {
+            runCatching {
+                conversationRepository.updateConversation(
+                    existingTargetConv.copy(
+                        messageNodes = existingTargetConv.messageNodes + dmNode + ackNode,
+                        updateAt = Instant.now(),
+                    )
+                )
+            }
+            existingTargetConv.id.toString()
+        } else {
+            val newConv = Conversation(
+                id = Uuid.random(),
+                assistantId = target.id,
+                title = "DM from $senderHandle: ${summary.take(36)}",
+                messageNodes = listOf(dmNode, ackNode),
+            )
+            runCatching { conversationRepository.insertConversation(newConv) }
+            newConv.id.toString()
+        }
+
         val payload = buildJsonObject {
             put("logged", true)
+            put("deliveredToAgentDm", true)
+            put("targetConversationId", persistedConvId)
             put("activityId", event.id)
             put("toAgent", event.toAgentName)
             put("toUsername", "@${target.resolvedUsername()}")
             put("hopDepth", event.hopDepth)
             put("maxHops", MAX_DELEGATION_HOPS)
-            put("note", "Delegation recorded in KaizenManas Agent Hub (hop ${event.hopDepth}/$MAX_DELEGATION_HOPS) and visible in the inline agent activity strip.")
+            put("note", "DM delivered directly into @${target.resolvedUsername()}'s DM chat and recorded in KaizenManas Agent Hub (hop ${event.hopDepth}/$MAX_DELEGATION_HOPS).")
         }
         listOf(UIMessagePart.Text(payload.toString()))
     },
@@ -1492,5 +1551,120 @@ private fun buildRequestWorkspaceOrVaultTool(
             }
             else -> error("Invalid kind '$kind'. Expected 'workspace', 'user_obsidian_vault', or 'agent_obsidian_vault'.")
         }
+    },
+)
+
+private fun resolveModelUuid(
+    settings: me.rerere.rikkahub.data.datastore.Settings,
+    query: String,
+): Pair<Uuid, String>? {
+    val q = query.trim()
+    if (q.isBlank()) return null
+    val allModels = settings.providers.filter { it.enabled }.flatMap { p ->
+        p.models.map { m -> Triple(m, p.name, m.id) }
+    }
+    val exact = allModels.firstOrNull { (m, _, id) ->
+        id.toString().equals(q, ignoreCase = true) ||
+            m.modelId.equals(q, ignoreCase = true) ||
+            m.displayName.equals(q, ignoreCase = true)
+    } ?: allModels.firstOrNull { (m, _, _) ->
+        m.modelId.contains(q, ignoreCase = true) || m.displayName.contains(q, ignoreCase = true)
+    }
+    return exact?.let { (m, pName, id) -> id to "${m.displayName.ifBlank { m.modelId }} ($pName)" }
+}
+
+private fun buildListAvailableModelsTool(
+    settingsStore: SettingsStore,
+): Tool = Tool(
+    name = "list_available_models",
+    description = "List all enabled AI provider models configured in KaizenManas (with id, modelId, displayName, and providerName) so PA or Leads can assign models to agents.",
+    parameters = { InputSchema.Obj(properties = buildJsonObject {}, required = emptyList()) },
+    needsApproval = { false },
+    execute = {
+        val settings = settingsStore.settingsFlow.first()
+        val payload = buildJsonObject {
+            put("globalDefaultChatModelId", settings.chatModelId.toString())
+            put("models", buildJsonArray {
+                settings.providers.filter { it.enabled }.forEach { provider ->
+                    provider.models.forEach { m ->
+                        add(buildJsonObject {
+                            put("id", m.id.toString())
+                            put("modelId", m.modelId)
+                            put("displayName", m.displayName.ifBlank { m.modelId })
+                            put("provider", provider.name)
+                        })
+                    }
+                }
+            })
+        }
+        listOf(UIMessagePart.Text(payload.toString()))
+    },
+)
+
+private fun buildConfigureAgentModelTool(
+    currentAssistant: Assistant,
+    settingsStore: SettingsStore,
+): Tool = Tool(
+    name = "configure_agent_model",
+    description = "Assign a specific chat model to an agent (or bulk-assign to 'all_leads' or 'all') using a model UUID, modelId, or displayName from list_available_models. Pass model='default' to inherit the global default chat model.",
+    parameters = {
+        InputSchema.Obj(
+            properties = buildJsonObject {
+                put("agent_name_or_id", buildJsonObject { put("type", "string"); put("description", "Target agent name, @username, UUID, or 'all_leads' / 'all' for bulk assignment") })
+                put("model", buildJsonObject { put("type", "string"); put("description", "Model UUID, modelId, displayName (from list_available_models), or 'default' to clear override") })
+            },
+            required = listOf("agent_name_or_id", "model"),
+        )
+    },
+    needsApproval = { false },
+    execute = { args ->
+        val obj = args.jsonObject
+        val targetQuery = obj["agent_name_or_id"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        val modelQuery = obj["model"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        if (!currentAssistant.isPa && !currentAssistant.isLead) {
+            error("Only PA (@pa) or a Head of Department can assign agent models.")
+        }
+        val currentSettings = settingsStore.settingsFlow.first()
+        val clearToDefault = modelQuery.equals("default", ignoreCase = true) || modelQuery.equals("global", ignoreCase = true)
+        val resolved = if (clearToDefault) {
+            null to "Global Default"
+        } else {
+            val match = resolveModelUuid(currentSettings, modelQuery)
+                ?: error("Model '$modelQuery' not found in enabled providers. Call list_available_models first.")
+            match.first to match.second
+        }
+
+        val updatedAgents = mutableListOf<String>()
+        val cleanQuery = targetQuery.removePrefix("@")
+        val bulkAll = cleanQuery.equals("all", ignoreCase = true)
+        val bulkLeads = cleanQuery.equals("all_leads", ignoreCase = true) || cleanQuery.equals("leads", ignoreCase = true)
+
+        settingsStore.update { current ->
+            val updatedList = current.assistants.map { a ->
+                val matches = when {
+                    bulkAll -> currentAssistant.isPa
+                    bulkLeads -> currentAssistant.isPa && a.isLead && !a.isPa
+                    else -> a.id.toString().equals(cleanQuery, ignoreCase = true) ||
+                        a.name.equals(cleanQuery, ignoreCase = true) ||
+                        a.resolvedUsername().equals(cleanQuery, ignoreCase = true)
+                }
+                if (!matches) return@map a
+                if (!currentAssistant.isPa && (a.isPa || a.isLead)) {
+                    error("Only PA (@pa) can change models for PA or Heads of Department.")
+                }
+                updatedAgents.add("@${a.resolvedUsername()}")
+                a.copy(chatModelId = resolved.first)
+            }
+            current.copy(assistants = updatedList)
+        }
+
+        val payload = buildJsonObject {
+            put("updated", updatedAgents.isNotEmpty())
+            put("count", updatedAgents.size)
+            put("agents", buildJsonArray { updatedAgents.forEach { add(it) } })
+            put("assignedModel", resolved.second)
+            put("chatModelId", resolved.first?.toString() ?: "default")
+        }
+        listOf(UIMessagePart.Text(payload.toString()))
     },
 )
