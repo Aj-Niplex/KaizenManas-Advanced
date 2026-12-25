@@ -56,10 +56,12 @@ import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.ui.components.nav.BackButton
 import me.rerere.rikkahub.ui.components.ui.CardGroup
 import me.rerere.rikkahub.ui.components.ui.CardGroupIcon
+import me.rerere.rikkahub.ui.components.ui.KawaiiAuraAvatar
 import me.rerere.rikkahub.ui.components.ui.UIAvatar
 import me.rerere.rikkahub.ui.context.LocalNavController
 import me.rerere.rikkahub.ui.hooks.heroAnimation
 import me.rerere.rikkahub.ui.theme.CustomColors
+import me.rerere.rikkahub.ui.theme.KawaiiAmoledTokens
 import me.rerere.rikkahub.utils.plus
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
@@ -130,8 +132,8 @@ fun AssistantDetailPage(id: String) {
             }
 
             item {
-                val containerColor = MaterialTheme.colorScheme.primaryContainer
-                val contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                val containerColor = KawaiiAmoledTokens.SakuraPink
+                val contentColor = KawaiiAmoledTokens.SakuraPink
                 CardGroup {
                     item(
                         onClick = { navController.navigate(Screen.AssistantBasic(id)) },
@@ -149,8 +151,8 @@ fun AssistantDetailPage(id: String) {
             }
 
             item {
-                val containerColor = MaterialTheme.colorScheme.tertiaryContainer
-                val contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                val containerColor = KawaiiAmoledTokens.LavenderMist
+                val contentColor = KawaiiAmoledTokens.LavenderMist
                 CardGroup {
                     item(
                         onClick = { navController.navigate(Screen.AssistantInjections(id)) },
@@ -183,7 +185,7 @@ fun AssistantDetailPage(id: String) {
                 CardGroup {
                     item(
                         onClick = { navController.navigate(Screen.AssistantRequest(id)) },
-                        leadingContent = { CardGroupIcon(HugeIcons.Code) },
+                        leadingContent = { CardGroupIcon(HugeIcons.Code, containerColor = KawaiiAmoledTokens.SkyCloud, contentColor = KawaiiAmoledTokens.SkyCloud) },
                         supportingContent = { Text(stringResource(R.string.assistant_detail_request_desc)) },
                         headlineContent = { Text(stringResource(R.string.assistant_page_tab_request)) },
                     )
@@ -205,15 +207,18 @@ private fun AssistantHeader(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        UIAvatar(
-            value = assistant.avatar,
-            name = name,
-            shape = MaterialShapes.Cookie12Sided.toShape(),
-            onUpdate = null,
-            modifier = Modifier
-                .size(136.dp)
-                .heroAnimation("assistant_${assistant.id}")
-        )
+        KawaiiAuraAvatar(
+            size = 152.dp,
+            modifier = Modifier.heroAnimation("assistant_${assistant.id}"),
+        ) {
+            UIAvatar(
+                value = assistant.avatar,
+                name = name,
+                shape = CircleShape,
+                onUpdate = null,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
 
         Text(
             text = name,
@@ -244,7 +249,7 @@ private fun AssistantHeader(
             Text(
                 text = assistant.systemPrompt.take(100),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = KawaiiAmoledTokens.TextSecondary,
                 textAlign = TextAlign.Center,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
@@ -257,7 +262,7 @@ private fun AssistantHeader(
 private fun HeaderChip(text: String) {
     Surface(
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceBright,
+        color = KawaiiAmoledTokens.LavenderMist.copy(alpha = 0.14f),
     ) {
         Text(
             text = text,
