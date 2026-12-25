@@ -42,7 +42,15 @@ import androidx.compose.ui.unit.center
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toOffset
 import me.rerere.hugeicons.HugeIcons
+import android.widget.Toast
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import me.rerere.hugeicons.stroke.Code
+import me.rerere.hugeicons.stroke.Download04
+import me.rerere.rikkahub.service.KaizenUpdateWindowManager
+import okhttp3.OkHttpClient
+import org.koin.compose.koinInject
 import me.rerere.hugeicons.stroke.Earth
 import me.rerere.hugeicons.stroke.File02
 import me.rerere.hugeicons.stroke.Github
@@ -68,6 +76,10 @@ fun SettingAboutPage() {
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val context = LocalContext.current
     val navController = LocalNavController.current
+    val okHttpClient: OkHttpClient = koinInject()
+    val scope = rememberCoroutineScope()
+    val updateStatus by KaizenUpdateWindowManager.status.collectAsState()
+    var checking by remember { mutableStateOf(false) }
     val soundOptions = remember { listOf(R.raw.bingbingbing, R.raw.gangguan) }
     val soundEffectPlayer = remember(context) { SoundEffectPlayer(context) }
     DisposableEffect(soundEffectPlayer) {
@@ -105,7 +117,7 @@ fun SettingAboutPage() {
             )
         },
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        containerColor = CustomColors.topBarColors.containerColor,
+        containerColor = androidx.compose.ui.graphics.Color(0xFF000000),
     ) { innerPadding ->
         EmojiBurstHost(
             modifier = Modifier
@@ -189,6 +201,34 @@ fun SettingAboutPage() {
                                 Text("${BuildConfig.VERSION_NAME} / ${BuildConfig.VERSION_CODE}")
                             },
                             headlineContent = { Text(stringResource(R.string.about_page_version)) },
+                        )
+                        item(
+                            onClick = {
+                                if (checking || updateStatus.isDownloading) return@item
+                                checking = true
+                                scope.launch {
+                                    val res = KaizenUpdateWindowManager.checkForUpdate(okHttpClient)
+                                    checking = false
+                                    if (res.hasUpdate && !res.apkDownloadUrl.isNullOrBlank()) {
+                                        Toast.makeText(context, "Downloading ${res.latestVersion}...", Toast.LENGTH_SHORT).show()
+                                        KaizenUpdateWindowManager.downloadAndTriggerInstall(context, okHttpClient)
+                                    } else {
+                                        Toast.makeText(context, "Already up to date (${BuildConfig.VERSION_NAME})", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            },
+                            leadingContent = { CardGroupIcon(HugeIcons.Download04, containerColor = androidx.compose.ui.graphics.Color(0xFF10B981), contentColor = androidx.compose.ui.graphics.Color.White) },
+                            headlineContent = { Text("Trigger Update") },
+                            supportingContent = {
+                                Text(
+                                    when {
+                                        updateStatus.isDownloading -> "Downloading (${updateStatus.downloadProgress}%)..."
+                                        checking -> "Checking GitHub Releases..."
+                                        updateStatus.hasUpdate -> "New version ${updateStatus.latestVersion} ready — tap to install"
+                                        else -> "Tap to check GitHub Releases & install now"
+                                    }
+                                )
+                            },
                         )
                         item(
                             leadingContent = { CardGroupIcon(HugeIcons.SmartPhone01, containerColor = containerColor, contentColor = contentColor) },
