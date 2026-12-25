@@ -12,6 +12,7 @@ import android.app.ActivityManager
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
@@ -40,6 +41,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -113,6 +116,7 @@ import me.rerere.hugeicons.stroke.Cancel01
 import me.rerere.hugeicons.stroke.ComputerTerminal01
 import me.rerere.hugeicons.stroke.Fullscreen
 import me.rerere.hugeicons.stroke.Zap
+import me.rerere.hugeicons.stroke.Mic01
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.ui.theme.LocalDarkMode
 import me.rerere.rikkahub.data.datastore.Settings
@@ -362,29 +366,38 @@ fun ChatInput(
                             )
                         }
 
-                        if (!voiceState.isActive && (asrState.isAvailable || asrState.isRecording)) {
-                            AsrButton(
-                                state = asrState,
-                                onClick = {
-                                    when (asrState.status) {
-                                        ASRStatus.Listening -> asr.stop()
-                                        ASRStatus.Idle, ASRStatus.Error -> {
-                                            if (!asrPermission.allRequiredPermissionsGranted) {
-                                                asrPermission.requestPermissions()
-                                            } else {
-                                                asrBaseText = state.textContent.text.toString()
-                                                asr.start { transcript ->
-                                                    val spacer =
-                                                        if (asrBaseText.isBlank() || transcript.isBlank()) "" else " "
-                                                    state.setMessageText(asrBaseText + spacer + transcript)
+                        if (!voiceState.isActive) {
+                            if (asrState.isAvailable || asrState.isRecording) {
+                                AsrButton(
+                                    state = asrState,
+                                    onClick = {
+                                        when (asrState.status) {
+                                            ASRStatus.Listening -> asr.stop()
+                                            ASRStatus.Idle, ASRStatus.Error -> {
+                                                if (!asrPermission.allRequiredPermissionsGranted) {
+                                                    asrPermission.requestPermissions()
+                                                } else {
+                                                    asrBaseText = state.textContent.text.toString()
+                                                    asr.start { transcript ->
+                                                        val spacer =
+                                                            if (asrBaseText.isBlank() || transcript.isBlank()) "" else " "
+                                                        state.setMessageText(asrBaseText + spacer + transcript)
+                                                    }
                                                 }
                                             }
-                                        }
 
-                                        ASRStatus.Connecting, ASRStatus.Stopping -> {}
+                                            ASRStatus.Connecting, ASRStatus.Stopping -> {}
+                                        }
                                     }
-                                }
-                            )
+                                )
+                            } else {
+                                GrokOnDeviceSttButton(
+                                    hasMicPermission = asrPermission.allRequiredPermissionsGranted,
+                                    onRequestPermission = { asrPermission.requestPermissions() },
+                                    currentTextProvider = { state.textContent.text.toString() },
+                                    onTranscriptUpdate = { newText -> state.setMessageText(newText) },
+                                )
+                            }
                         }
 
                         // 录音中熄屏会截断语音输入；两种情况共用一个，各放一个的话先结束的那个会清掉亮屏标记
@@ -1052,74 +1065,186 @@ private fun AutoModeQuickPill() {
 
 
 @Composable
-private fun HiddenCloudQuickPill() {
+private fun GrokOnDeviceSttButton(
+    hasMicPermission: Boolean,
+    onRequestPermission: () -> Unit,
+    currentTextProvider: () -> String,
+    onTranscriptUpdate: (String) -> Unit,
+) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val settings = me.rerere.rikkahub.ui.context.LocalSettings.current
-    val settingsStore = org.koin.compose.koinInject<me.rerere.rikkahub.data.datastore.SettingsStore>()
     val toaster = me.rerere.rikkahub.ui.context.LocalToaster.current
-    val scope = rememberCoroutineScope()
-    val enabled = settings.hiddenCloudMode
+    var isListening by remember { mutableStateOf(false) }
+    var baseText by remember { mutableStateOf("") }
+    var rmsLevel by remember { mutableStateOf(0f) }
+    val recognizerHolder = remember { mutableStateOf<android.speech.SpeechRecognizer?>(null) }
+
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose {
+            runCatching {
+                recognizerHolder.value?.cancel()
+                recognizerHolder.value?.destroy()
+                recognizerHolder.value = null
+            }
+        }
+    }
+
+    fun stopListening() {
+        isListening = false
+        rmsLevel = 0f
+        runCatching {
+            recognizerHolder.value?.stopListening()
+            recognizerHolder.value?.destroy()
+            recognizerHolder.value = null
+        }
+    }
+
+    fun startListening() {
+        if (!hasMicPermission) {
+            onRequestPermission()
+            return
+        }
+        if (!android.speech.SpeechRecognizer.isRecognitionAvailable(context)) {
+            toaster.show("On-device speech recognition is unavailable on this device. Configure ASR in Settings → Voice.")
+            return
+        }
+        baseText = currentTextProvider()
+        runCatching {
+            recognizerHolder.value?.destroy()
+            val recognizer = android.speech.SpeechRecognizer.createSpeechRecognizer(context)
+            recognizerHolder.value = recognizer
+            recognizer.setRecognitionListener(object : android.speech.RecognitionListener {
+                override fun onReadyForSpeech(params: android.os.Bundle?) {
+                    isListening = true
+                }
+                override fun onBeginningOfSpeech() {
+                    isListening = true
+                }
+                override fun onRmsChanged(rmsdB: Float) {
+                    rmsLevel = ((rmsdB + 2f) / 12f).coerceIn(0.15f, 1f)
+                }
+                override fun onBufferReceived(buffer: ByteArray?) {}
+                override fun onEndOfSpeech() {
+                    rmsLevel = 0.2f
+                }
+                override fun onError(error: Int) {
+                    isListening = false
+                    rmsLevel = 0f
+                    if (error != android.speech.SpeechRecognizer.ERROR_CLIENT &&
+                        error != android.speech.SpeechRecognizer.ERROR_NO_MATCH &&
+                        error != android.speech.SpeechRecognizer.ERROR_SPEECH_TIMEOUT
+                    ) {
+                        toaster.show("Voice input stopped (code $error)")
+                    }
+                    runCatching { recognizer.destroy() }
+                    if (recognizerHolder.value === recognizer) recognizerHolder.value = null
+                }
+                override fun onResults(results: android.os.Bundle?) {
+                    val text = results
+                        ?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION)
+                        ?.firstOrNull()
+                        .orEmpty()
+                    if (text.isNotBlank()) {
+                        val spacer = if (baseText.isBlank()) "" else " "
+                        onTranscriptUpdate(baseText + spacer + text)
+                    }
+                    isListening = false
+                    rmsLevel = 0f
+                    runCatching { recognizer.destroy() }
+                    if (recognizerHolder.value === recognizer) recognizerHolder.value = null
+                }
+                override fun onPartialResults(partialResults: android.os.Bundle?) {
+                    val partial = partialResults
+                        ?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION)
+                        ?.firstOrNull()
+                        .orEmpty()
+                    if (partial.isNotBlank()) {
+                        val spacer = if (baseText.isBlank()) "" else " "
+                        onTranscriptUpdate(baseText + spacer + partial)
+                    }
+                }
+                override fun onEvent(eventType: Int, params: android.os.Bundle?) {}
+            })
+            val intent = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(
+                    android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                    android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
+                )
+                putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, java.util.Locale.getDefault())
+                putExtra(android.speech.RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            }
+            isListening = true
+            recognizer.startListening(intent)
+        }.onFailure {
+            isListening = false
+            toaster.show("Could not start voice input: ${it.message ?: "error"}")
+        }
+    }
+
+    if (isListening) {
+        KeepScreenOn()
+    }
+
+    val infiniteTransition = androidx.compose.animation.core.rememberInfiniteTransition(label = "grokStt")
+    val barPhase by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 6.28318f,
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            animation = androidx.compose.animation.core.tween(900, easing = androidx.compose.animation.core.LinearEasing),
+            repeatMode = androidx.compose.animation.core.RepeatMode.Restart,
+        ),
+        label = "barPhase",
+    )
 
     Surface(
-        onClick = {
-            val memInfo = ActivityManager.MemoryInfo()
-            (context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as? ActivityManager)
-                ?.getMemoryInfo(memInfo)
-            val totalGb = memInfo.totalMem / (1024.0 * 1024.0 * 1024.0)
-            val cores = Runtime.getRuntime().availableProcessors()
-            val next = !enabled
-            scope.launch {
-                settingsStore.update {
-                    it.copy(
-                        hiddenCloudMode = next,
-                        displaySetting = if (next) {
-                            it.displaySetting.copy(
-                                enableNotificationOnMessageGeneration = true,
-                                enableLiveUpdateNotification = true,
-                            )
-                        } else {
-                            it.displaySetting
-                        },
-                    )
-                }
-            }
-            if (next) {
-                val specNote = "%.1f GB RAM · %d cores".format(totalGb, cores)
-                val msg = if (totalGb >= 4.0) {
-                    "HiddenCloud ON ($specNote) — AI continues in background while you use other apps"
-                } else {
-                    "HiddenCloud ON ($specNote — low RAM device; Android may pause heavy tasks)"
-                }
-                toaster.show(message = msg)
-            } else {
-                toaster.show(message = "HiddenCloud OFF")
-            }
+        onClick = { if (isListening) stopListening() else startListening() },
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(999.dp),
+        color = if (isListening) {
+            me.rerere.rikkahub.ui.theme.KawaiiAmoledTokens.SakuraPink.copy(alpha = 0.22f)
+        } else {
+            me.rerere.rikkahub.ui.theme.KawaiiAmoledTokens.GlassSurfaceElevated
         },
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
-        color = if (enabled) Color(0xFF13293D) else Color(0xFF1C1C20),
         border = androidx.compose.foundation.BorderStroke(
             width = 1.dp,
-            color = if (enabled) Color(0xFF38BDF8) else Color(0xFF2C2C32),
+            color = if (isListening) {
+                me.rerere.rikkahub.ui.theme.KawaiiAmoledTokens.SakuraPink.copy(alpha = 0.7f)
+            } else {
+                me.rerere.rikkahub.ui.theme.KawaiiAmoledTokens.GlassBorderTop
+            },
         ),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            modifier = Modifier.padding(horizontal = if (isListening) 10.dp else 9.dp, vertical = 7.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(6.dp)
-                    .background(
-                        color = if (enabled) Color(0xFF7DD3FC) else Color(0xFF6E6E78),
-                        shape = androidx.compose.foundation.shape.CircleShape,
+            if (isListening) {
+                val barMultipliers = listOf(0.55f, 1.0f, 0.78f, 0.92f)
+                barMultipliers.forEachIndexed { idx, mult ->
+                    val wave = ((kotlin.math.sin((barPhase + idx * 1.15f).toDouble()).toFloat() + 1f) * 0.5f)
+                    val h = (6f + (10f * mult * (0.4f + 0.6f * rmsLevel.coerceAtLeast(wave)))).dp
+                    Box(
+                        modifier = Modifier
+                            .width(2.5.dp)
+                            .height(h)
+                            .background(
+                                color = if (idx % 2 == 0) {
+                                    me.rerere.rikkahub.ui.theme.KawaiiAmoledTokens.SakuraPink
+                                } else {
+                                    me.rerere.rikkahub.ui.theme.KawaiiAmoledTokens.LavenderMist
+                                },
+                                shape = androidx.compose.foundation.shape.RoundedCornerShape(99.dp),
+                            )
                     )
-            )
-            Text(
-                text = "Cloud",
-                style = MaterialTheme.typography.labelSmall,
-                color = if (enabled) Color(0xFFE0F2FE) else Color(0xFFA0A0AA),
-            )
+                }
+            } else {
+                Icon(
+                    imageVector = HugeIcons.Mic01,
+                    contentDescription = "Voice Input (STT)",
+                    modifier = Modifier.size(18.dp),
+                    tint = me.rerere.rikkahub.ui.theme.KawaiiAmoledTokens.TextPrimary,
+                )
+            }
         }
     }
 }
