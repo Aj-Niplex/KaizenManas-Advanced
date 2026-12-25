@@ -18,7 +18,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListItemInfo
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material3.ContainedLoadingIndicator
+import me.rerere.rikkahub.ui.components.ui.CuteAgentAvatar
+import me.rerere.rikkahub.ui.components.ui.inferAgentAvatarState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -396,10 +397,12 @@ private fun ChatListNormal(
                             },
                             onShare = {
                                 // 默认选中从第一条到这一条
-                                selectionState.start(
-                                    conversation.messageNodes.map { it.id }
-                                        .subList(0, conversation.messageNodes.indexOf(node) + 1)
-                                )
+                                val idx = conversation.messageNodes.indexOfFirst { it.id == node.id }
+                                if (idx >= 0) {
+                                    selectionState.start(
+                                        conversation.messageNodes.take(idx + 1).map { it.id }
+                                    )
+                                }
                             },
                             onUpdate = {
                                 onUpdateMessage(it)
@@ -524,8 +527,9 @@ private fun ChatLoadingIndicator(processingStatus: String?, modifier: Modifier =
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        ContainedLoadingIndicator(
-            modifier = Modifier.size(28.dp)
+        CuteAgentAvatar(
+            state = inferAgentAvatarState(processingStatus = processingStatus, isLoading = true),
+            size = 34.dp,
         )
         AnimatedVisibility(
             visible = processingStatus != null,
