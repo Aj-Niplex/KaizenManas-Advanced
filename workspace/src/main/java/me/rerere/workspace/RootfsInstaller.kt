@@ -27,18 +27,22 @@ class RootfsInstaller(
         val tempDir = manager.tempDir(root)
         val archive = File(tempDir, "rootfs.${format.extension}")
         val stagingDir = File(tempDir, "rootfs-staging")
-        val linuxDir = manager.linuxDir(root)
+        val sharedLinuxDir = manager.sharedLinuxDir()
+        val legacyLinuxDir = manager.legacyLinuxDir(root)
 
         try {
             stagingDir.deleteRecursively()
             stagingDir.mkdirs()
             download(url, archive, onProgress)
             extractTar(archive, stagingDir, format, onProgress)
-            linuxDir.deleteRecursively()
-            require(stagingDir.renameTo(linuxDir)) {
-                "Failed to move rootfs into workspace"
+            sharedLinuxDir.deleteRecursively()
+            require(stagingDir.renameTo(sharedLinuxDir)) {
+                "Failed to move rootfs into shared workspace directory"
             }
-            patcher.patch(linuxDir)
+            if (legacyLinuxDir != sharedLinuxDir && legacyLinuxDir.exists()) {
+                legacyLinuxDir.deleteRecursively()
+            }
+            patcher.patch(sharedLinuxDir)
             onProgress(RootfsInstallProgress(stage = RootfsInstallStage.INSTALLED))
         } finally {
             archive.delete()
