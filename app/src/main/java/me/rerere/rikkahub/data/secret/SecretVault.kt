@@ -56,6 +56,15 @@ data class SecretMetadata(
         get() = normalizeEnvVarName(alias)
 }
 
+@Serializable
+data class PortableSecretEntry(
+    val alias: String,
+    val value: String,
+    val label: String = "",
+    val note: String = "",
+    val updatedAtMillis: Long = 0L,
+)
+
 data class SecretCaptureResult(
     val sanitizedStdout: String,
     val savedAliases: List<String>,
@@ -201,6 +210,53 @@ class SecretVault(
         }
         return getDecryptedValue(normalized)
             ?: error("Secret '$normalized' not found in Vault.")
+    }
+
+    /**
+     * Exports all vault secrets in portable plaintext form for v2 backup archives.
+     * On restore, [importPortableSecrets] re-encrypts each entry with the target device's Android Keystore.
+     */
+    fun exportPortableSecrets(): List<PortableSecretEntry> = synchronized(lock) {
+        records.values.mapNotNull { record ->
+            val plain = runCatching { decrypt(record.ivBase64, record.cipherTextBase64) }.getOrNull()
+                ?: return@mapNotNull null
+            PortableSecretEntry(
+                alias = record.metadata.alias,
+                value = plain,
+                label = record.metadata.label,
+                note = record.metadata.note,
+                updatedAtMillis = record.metadata.updatedAtMillis,
+            )
+        }
+    }
+
+    /**
+     * Imports portable backup secrets and re-encrypts them into this device's Android Keystore.
+     */
+    fun importPortableSecrets(entries: List<PortableSecretEntry>): Int = synchronized(lock) {
+        var imported = 0
+        for (entry in entries) {
+            val normalized = normalizeSecretAlias(entry.alias)
+            if (entry.value.isEmpty()) continue
+            val (iv, cipher) = encrypt(entry.value)
+            val metadata = SecretMetadata(
+                alias = normalized,
+                label = entry.label.trim().ifEmpty { normalized },
+                note = entry.note.trim(),
+                updatedAtMillis = if (entry.updatedAtMillis > 0L) entry.updatedAtMillis else System.currentTimeMillis(),
+            )
+            records[normalized] = EncryptedSecretRecord(
+                metadata = metadata,
+                ivBase64 = iv,
+                cipherTextBase64 = cipher,
+            )
+            imported++
+        }
+        if (imported > 0) {
+            persistToDiskLocked()
+            publishEntriesLocked()
+        }
+        imported
     }
 
     fun getDecryptedValue(alias: String): String? {
