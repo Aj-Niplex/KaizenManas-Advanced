@@ -599,6 +599,20 @@ private fun ProviderConfigWarningCard(onClick: () -> Unit) {
     }
 }
 
+private fun Uri.toObsidianStoragePath(): String? {
+    if (authority != "com.android.externalstorage.documents") return null
+    val documentId = runCatching { DocumentsContract.getTreeDocumentId(this) }.getOrNull() ?: return null
+    val volume = documentId.substringBefore(':')
+    val relative = documentId.substringAfter(':', "").trim('/')
+    val base = when {
+        volume.equals("primary", ignoreCase = true) -> sharedStorageRoot()
+        volume.equals("home", ignoreCase = true) -> "${sharedStorageRoot()}/${Environment.DIRECTORY_DOCUMENTS}"
+        volume.isNotBlank() -> "/storage/$volume"
+        else -> return null
+    }
+    return if (relative.isEmpty()) base else "$base/$relative"
+}
+
 private data class QQGroup(
     val name: String,
     val key: String? = null,
