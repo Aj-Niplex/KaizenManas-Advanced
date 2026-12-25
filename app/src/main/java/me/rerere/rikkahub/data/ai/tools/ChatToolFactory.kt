@@ -41,6 +41,7 @@ private val AUTO_MODE_PROTECTED_TOOLS = setOf(
     "request_secret",
     "save_secret",
     "delete_secret",
+    "request_workspace_or_vault",
 )
 
 private val TOOLS_WITHOUT_OUTPUT_TRUNCATION = setOf("search_web")
@@ -100,6 +101,7 @@ class ChatToolFactory(
                     agentHub = agentHub,
                     conversationRepository = conversationRepository,
                     mediaGenerationManager = mediaGenerationManager,
+                    workspaceRepository = workspaceRepository,
                 )
             )
             if (assistant.enableRecentChatsReference) {
