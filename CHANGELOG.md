@@ -2,6 +2,17 @@
 
 All notable changes to **KaizenManas Advanced** (`com.niplex.kaizenmanas`) are tracked here chronologically.
 
+## v1.0.0-alpha18 — 2026-12-25
+- **10+ Specialist Subagents Out of the Box**: Expanded default swarm roster to 11 built-in agents (`@pa` + 10 specialist subagents: `@coder`, `@researcher`, `@designer`, `@debugger`, `@planner`, `@analyst`, `@writer`, `@devops`, `@github`, `@youtube`), auto-seeded on upgrade.
+- **Settings: Connect User & Agent Obsidian Vaults**: Added folder-picker buttons in Settings to link custom User Obsidian Vault and Agent Obsidian Vault folders (wired into both Obsidian tools and PRoot `/obsidian/user` + `/obsidian/agent` mounts).
+- **Settings & About: Trigger Update**: Added one-tap **Trigger Update** button checking GitHub Releases and downloading/installing immediately with live progress.
+- **PA Workspace & Vault Request Tool (`request_workspace_or_vault`)**: `@pa` can ask the user (always approval-gated, even in Auto Mode) to create a new Linux Workspace or initialize/connect a User or Agent Obsidian Vault.
+- **AMOLED Glass v2 UI Redesign**: Upgraded `CardGroup` squircle accent icons & 22dp frosted glass cards across all screens, redesigned the Agent Swarm roster with tier badges and `@username` handles, refined top bar capsules, and replaced legacy RikkaHub QQ/Discord links with GitHub.
+- **Removed `Cloud` (HiddenCloud) Pill** from the chat input bar (deferred for later).
+- **Removed `▸ Expand` / `▾` Message Collapse Button** so chat messages always render in full and never collapse/hide chats.
+- **Fixed Duplicate Conversation Map in 3-Dot `⋮` Menu**: Top bar outline icon opens Conversation Map; 3-dot menu now offers **Clear screen**, **Export**, and **Delete**.
+- **Public Repository**: Made `Aj-Niplex/KaizenManas-Advanced` public on GitHub.
+
 ## v1.0.0-alpha17 — 2026-12-25
 - **Advanced Instant-Transfer Backup v2 (`kaizenmanas-backup-v2`)**: Exports & restores everything in one zip — Settings, Chats/Memory DB, portable **Secret Vault & `.env` variables** (auto re-encrypted into target device's Android Keystore on restore), SharedPreferences, Kaizen Agent Hub org/DMs/todos, Obsidian dual-vaults (`user/` & `agent/`), all Workspace project files & `.env` (skipping `_shared_linux` OS binaries), custom skills, fonts, generated images, and chat drafts, with SHA-256 manifest verification and full v1 backward compatibility.
 - **Complete KaizenManas Rebrand & Cleanup**: Rewrote `README.md` for KaizenManas Advanced (removed legacy RikkaHub READMEs), removed "Migrate from DeepSeek" & SiliconFlow referral promos from Quick Start, fixed About License link to `blob/main/LICENSE`, renamed backup archives to `kaizenmanas_backup_*.zip`, and bumped `versionCode` to `17`.
