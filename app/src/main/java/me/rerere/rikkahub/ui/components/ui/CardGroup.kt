@@ -49,9 +49,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastForEachIndexed
 import me.rerere.rikkahub.ui.theme.CustomColors
 
-private val CardGroupCorner = 20.dp
-private val CardGroupItemSpacing = 2.dp
-private val CardGroupInnerCorner = 4.dp
+private val CardGroupCorner = 22.dp
+private val CardGroupItemSpacing = 3.dp
+private val CardGroupInnerCorner = 6.dp
 
 private data class CardGroupItem(
     val onClick: (() -> Unit)?,
@@ -192,8 +192,8 @@ fun CardGroupIcon(
     Box(
         modifier = modifier
             .size(40.dp)
-            .background(Color(0xFF1C1C22), CircleShape)
-            .border(1.dp, Color.White.copy(alpha = 0.10f), CircleShape),
+            .background(animatedContainerColor.copy(alpha = 0.18f), RoundedCornerShape(13.dp))
+            .border(1.dp, animatedContainerColor.copy(alpha = 0.32f), RoundedCornerShape(13.dp)),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -321,11 +321,11 @@ private fun CardGroupListItem(
         leadingContent = item.leadingContent,
         trailingContent = item.trailingContent,
         colors = item.colors ?: androidx.compose.material3.ListItemDefaults.colors(
-            containerColor = Color(0xFF141416),
-            headlineColor = Color(0xFFF5F5F7),
-            supportingColor = Color(0xFF8E8E93),
+            containerColor = Color(0xFF121216),
+            headlineColor = Color(0xFFF8F8FA),
+            supportingColor = Color(0xFF94949E),
             overlineColor = Color(0xFF8E8E93),
-            trailingIconColor = Color(0xFF8E8E93),
+            trailingIconColor = Color(0xFF94949E),
         ),
     )
 }
