@@ -2,7 +2,27 @@ package me.rerere.rikkahub.ui.pages.setting
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.net.Uri
+import android.os.Environment
+import android.provider.DocumentsContract
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.text.font.FontWeight
+import kotlinx.coroutines.launch
+import me.rerere.hugeicons.stroke.Download04
+import me.rerere.hugeicons.stroke.Folder01
+import me.rerere.hugeicons.stroke.FolderOpen
+import me.rerere.hugeicons.stroke.Github
+import me.rerere.rikkahub.BuildConfig
+import me.rerere.rikkahub.data.datastore.SettingsStore
+import me.rerere.rikkahub.data.model.sharedStorageRoot
+import me.rerere.rikkahub.service.KaizenUpdateWindowManager
+import okhttp3.OkHttpClient
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -106,8 +126,50 @@ fun SettingPage(vm: SettingVM = koinViewModel()) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     val launchCount by vm.launchCount.collectAsStateWithLifecycle()
     val filesManager: FilesManager = koinInject()
+    val settingsStore: SettingsStore = koinInject()
+    val okHttpClient: OkHttpClient = koinInject()
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val updateStatus by KaizenUpdateWindowManager.status.collectAsState()
+    var checkingUpdate by remember { mutableStateOf(false) }
     val localNetworkPermission = rememberLocalNetworkPermissionState()
     val notificationPermission = rememberNotificationPermissionState()
+
+    val userVaultPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                )
+            }
+            val resolved = uri.toObsidianStoragePath()
+            if (resolved != null) {
+                scope.launch { settingsStore.update { it.copy(userObsidianVaultPath = resolved) } }
+                Toast.makeText(context, "User Obsidian Vault connected: $resolved", Toast.LENGTH_LONG).show()
+            } else {
+                Toast.makeText(context, "Please select a folder from internal/shared storage", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    val agentVaultPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                )
+            }
+            val resolved = uri.toObsidianStoragePath()
+            if (resolved != null) {
+                scope.launch { settingsStore.update { it.copy(agentObsidianVaultPath = resolved) } }
+                Toast.makeText(context, "Agent Obsidian Vault connected: $resolved", Toast.LENGTH_LONG).show()
+            } else {
+                Toast.makeText(context, "Please select a folder from internal/shared storage", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
 
 
 
@@ -268,6 +330,99 @@ fun SettingPage(vm: SettingVM = koinViewModel()) {
                 }
             }
 
+            item("obsidianAndUpdates") {
+                val containerColor = MaterialTheme.colorScheme.primaryContainer
+                val contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                CardGroup(
+                    title = { Text("Obsidian Vaults & Updates") },
+                ) {
+                    item(
+                        onClick = { userVaultPicker.launch(null) },
+                        leadingContent = { CardGroupIcon(HugeIcons.FolderOpen, containerColor = Color(0xFF7C3AED), contentColor = Color.White) },
+                        headlineContent = { Text("Connect User Obsidian Vault") },
+                        supportingContent = {
+                            Text(
+                                settings.userObsidianVaultPath.ifBlank {
+                                    "Not linked yet · Using internal vault (tap to pick folder)"
+                                }
+                            )
+                        },
+                        trailingContent = if (settings.userObsidianVaultPath.isNotBlank()) {
+                            {
+                                TextButton(onClick = {
+                                    scope.launch { settingsStore.update { it.copy(userObsidianVaultPath = "") } }
+                                    Toast.makeText(context, "Reset User Vault to internal default", Toast.LENGTH_SHORT).show()
+                                }) {
+                                    Text("Reset", color = Color(0xFF94949E))
+                                }
+                            }
+                        } else null,
+                    )
+                    item(
+                        onClick = { agentVaultPicker.launch(null) },
+                        leadingContent = { CardGroupIcon(HugeIcons.Folder01, containerColor = Color(0xFF0284C7), contentColor = Color.White) },
+                        headlineContent = { Text("Connect Agent Obsidian Vault") },
+                        supportingContent = {
+                            Text(
+                                settings.agentObsidianVaultPath.ifBlank {
+                                    "Not linked yet · Using internal PA vault (tap to pick folder)"
+                                }
+                            )
+                        },
+                        trailingContent = if (settings.agentObsidianVaultPath.isNotBlank()) {
+                            {
+                                TextButton(onClick = {
+                                    scope.launch { settingsStore.update { it.copy(agentObsidianVaultPath = "") } }
+                                    Toast.makeText(context, "Reset Agent Vault to internal default", Toast.LENGTH_SHORT).show()
+                                }) {
+                                    Text("Reset", color = Color(0xFF94949E))
+                                }
+                            }
+                        } else null,
+                    )
+                    item(
+                        onClick = {
+                            if (checkingUpdate || updateStatus.isDownloading) return@item
+                            checkingUpdate = true
+                            scope.launch {
+                                val res = KaizenUpdateWindowManager.checkForUpdate(okHttpClient)
+                                checkingUpdate = false
+                                if (res.hasUpdate && !res.apkDownloadUrl.isNullOrBlank()) {
+                                    Toast.makeText(
+                                        context,
+                                        "Found ${res.latestVersion}! Downloading update...",
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                    val ok = KaizenUpdateWindowManager.downloadAndTriggerInstall(context, okHttpClient)
+                                    if (!ok) {
+                                        Toast.makeText(context, "Download failed — opening GitHub Releases", Toast.LENGTH_SHORT).show()
+                                        context.openUrl("https://github.com/Aj-Niplex/KaizenManas-Advanced/releases")
+                                    }
+                                } else {
+                                    Toast.makeText(
+                                        context,
+                                        "Already on latest version (${BuildConfig.VERSION_NAME})",
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                }
+                            }
+                        },
+                        leadingContent = { CardGroupIcon(HugeIcons.Download04, containerColor = Color(0xFF10B981), contentColor = Color.White) },
+                        headlineContent = { Text("Trigger Update") },
+                        supportingContent = {
+                            Text(
+                                when {
+                                    updateStatus.isDownloading -> "Downloading ${updateStatus.latestVersion ?: "update"} (${updateStatus.downloadProgress}%)..."
+                                    checkingUpdate -> "Checking GitHub Releases..."
+                                    updateStatus.hasUpdate -> "Update ${updateStatus.latestVersion} available — tap to install"
+                                    else -> "Current: ${BuildConfig.VERSION_NAME} · Auto-checks 12 AM & 12 PM IST"
+                                }
+                            )
+                        },
+                    )
+                }
+            }
+
             item("dataSettings") {
                 val storageState by produceState(-1 to 0L) {
                     value = filesManager.countChatFiles()
@@ -319,36 +474,16 @@ fun SettingPage(vm: SettingVM = koinViewModel()) {
                         leadingContent = { CardGroupIcon(HugeIcons.Clapping01, containerColor = containerColor, contentColor = contentColor) },
                         supportingContent = { Text(stringResource(R.string.setting_page_about_desc)) },
                         trailingContent = {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            IconButton(
+                                onClick = {
+                                    context.openUrl("https://github.com/Aj-Niplex/KaizenManas-Advanced")
+                                }
                             ) {
-                                var showQQGroupSheet by remember { mutableStateOf(false) }
-                                IconButton(
-                                    onClick = { showQQGroupSheet = true }
-                                ) {
-                                    Icon(
-                                        imageVector = TencentQQIcon,
-                                        contentDescription = "QQ",
-                                        tint = MaterialTheme.colorScheme.secondary
-                                    )
-                                }
-                                if (showQQGroupSheet) {
-                                    QQGroupBottomSheet(
-                                        onDismiss = { showQQGroupSheet = false }
-                                    )
-                                }
-                                IconButton(
-                                    onClick = {
-                                        context.openUrl("https://discord.gg/9weBqxe5c4")
-                                    }
-                                ) {
-                                    Icon(
-                                        imageVector = DiscordIcon,
-                                        contentDescription = "Discord",
-                                        tint = MaterialTheme.colorScheme.secondary
-                                    )
-                                }
+                                Icon(
+                                    imageVector = HugeIcons.Github,
+                                    contentDescription = "GitHub",
+                                    tint = Color(0xFFF5F5F7),
+                                )
                             }
                         },
                         headlineContent = { Text(stringResource(R.string.setting_page_about)) },
