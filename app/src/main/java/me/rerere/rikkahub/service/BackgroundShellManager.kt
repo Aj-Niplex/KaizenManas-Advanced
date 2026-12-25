@@ -231,6 +231,9 @@ class BackgroundShellManager(
     /** 删除工作区前终止在其中运行的后台命令, 避免进程继续写入将被删除的目录 */
     suspend fun killWorkspace(workspaceId: String) = killAll { it.workspaceId == workspaceId }
 
+    /** 替换全局共享 Rootfs 前终止所有工作区的后台命令 */
+    suspend fun killAllWorkspaces() = killAll { true }
+
     private suspend fun killAll(predicate: (BackgroundShellTask) -> Boolean) {
         val ids = _tasks.value.values.filter(predicate).map { it.id }.toSet()
         if (ids.isEmpty()) return
