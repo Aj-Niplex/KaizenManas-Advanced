@@ -520,6 +520,7 @@ private fun AttachmentGrid(
     actions: List<AttachmentAction>,
     modifier: Modifier = Modifier,
 ) {
+    if (actions.isEmpty()) return
     val perRow = if (actions.size <= 4) actions.size else (actions.size + 1) / 2
     Column(
         modifier = modifier.fillMaxWidth(),
