@@ -57,6 +57,8 @@ data class Settings(
     val enableAutoCompress: Boolean = true,
     val autoApproveTools: Boolean = false,
     val hiddenCloudMode: Boolean = false,
+    val userObsidianVaultPath: String = "",
+    val agentObsidianVaultPath: String = "",
     val autoCompressThreshold: Float = 0.8f,
     val ocrModelId: Uuid = Uuid.random(),
     val ocrPrompt: String = DEFAULT_OCR_PROMPT,
