@@ -131,6 +131,8 @@ class SettingsStore internal constructor(
         val ENABLE_AUTO_COMPRESS = booleanPreferencesKey("enable_auto_compress")
         val AUTO_APPROVE_TOOLS = booleanPreferencesKey("auto_approve_tools")
         val HIDDEN_CLOUD_MODE = booleanPreferencesKey("hidden_cloud_mode")
+        val USER_OBSIDIAN_VAULT_PATH = stringPreferencesKey("user_obsidian_vault_path")
+        val AGENT_OBSIDIAN_VAULT_PATH = stringPreferencesKey("agent_obsidian_vault_path")
         val AUTO_COMPRESS_THRESHOLD = floatPreferencesKey("auto_compress_threshold")
 
         // 提供商
