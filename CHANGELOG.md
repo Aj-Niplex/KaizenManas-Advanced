@@ -1,3 +1,39 @@
+## v1.0.0-alpha20 (2026-12-25)
+
+### OpenMuse + Kawaii AMOLED Glass & Companion Overhaul
+- **Tool-Based Model Assignment**: Added `list_available_models` and `configure_agent_model` tools in `KaizenHarnessTools.kt` so PA can inspect configured models and assign them to any single agent or in bulk (`"all_leads"` / `"all"`).
+- **Real Visible Agent DMs**: Upgraded `send_agent_dm` to persist actual DM + acknowledgment message nodes directly into the target agent's conversation thread so agent-to-agent DMs appear live in each agent's DM chat.
+- **Cute Animated Agent Avatar (`CuteAgentAvatar`)**: Replaced the Material 3 beating-heart `ContainedLoadingIndicator` in `ChatList` and `ChatDrawer` with an expressive AI-circle companion supporting animated states: `IDLE`/`THINKING` (blinking/scanning eyes + pastel halo), `CALLING_TOOL` (glowing handset + ringing arcs), `RUNNING_TERMINAL` (glowing mini computer + typing paws), and `SPEAKING` (lip-sync mouth + sparkles).
+- **Always-Available Grok-Style STT**: Added an always-visible on-device `SpeechRecognizer` mic pill (`GrokOnDeviceSttButton`) with live partial transcript streaming and pulsing pastel waveform bars when no cloud ASR is configured, and removed dead `HiddenCloudQuickPill` code.
+- **Snappable & Expandable Floating TTS Pill**: Replaced the oversized bottom TTS bar (which overlapped `ChatInput`) with a compact floating pill anchored at `TopEnd` that expands on tap to show a live `ButterCream` spoken-text highlight banner, with per-message `speakingMessageId` scoping in `ChatMessageActions.kt`.
+- **Rich Color-Coded AI Markdown**: Upgraded `MaterialMarkdown` on AMOLED dark mode with pastel color-coded headings (`SakuraPink`, `LavenderMist`, `SkyCloud`, `MintMacaron`, `PeachButter`), tinted inline code chips, `LavenderMist` links and quote bars, and `SakuraPink` list markers.
+- **1-Tap Searchable Settings & Browser Automation Page**: Added a pinned `KawaiiGlassTextField` search bar to `SettingPage`, promoted Kawaii Theme Studio, Chat UI & Typography, Network & Proxy, and a new **Browser & Automation** page (`SettingAutomationPage`) with 1-tap deep links for Android Accessibility (`KaizenManas Phone Use`), Display Over Other Apps, Lemur Browser status, and Auto-Approve toggle. Removed dead `QQ_GROUPS` and `Cookie9Sided`.
+
+## v1.0.0-alpha19 (2026-12-25)
+
+### Kawaii AMOLED Glass UI Overhaul
+- Added `KawaiiAmoledTokens` pure `#000000` AMOLED glass palette (SakuraPink, LavenderMist, SkyCloud, MintMacaron, PeachButter, ButterCream, BerryRose) with top-lit borders and frosted glass surfaces.
+- Upgraded `CardGroup`, `CardGroupIcon`, `CardGroupValue`, and `BackButton` with soft press-squish animations, glowing pastel section dots, `KawaiiSwitch` bouncy toggles, and `KawaiiGlassTextField`.
+- Fixed `CardGroupIcon` hardcoded tint bug so icons properly reflect their pastel accent colors.
+- Enabled bundled `GoogleSansFlex` emphasized typography in `Type.kt`.
+- Added `KawaiiAuraAvatar` (breathing pastel aura halo + rotating sweep ring + orbiting sparkles) on `AssistantDetailPage` replacing `Cookie12Sided`.
+- Upgraded `KaizenAgentProfilePermissions` with SkyCloud `.venv` pill, color-coded `RO`/`ASK`/`RW` & API key policy pills, leading icons on Lead Agent & Pin to Top Showcase, and `KawaiiSwitch` toggles.
+- Optimized `CuteAgentAvatar` by reading animation states inside `Canvas` draw scope and added rosy blush dots.
+
+### Critical & High Bug Fixes
+- Added missing `REQUEST_INSTALL_PACKAGES` permission to `app/src/github/AndroidManifest.xml` for in-app APK updates.
+- Fixed `ChatListOverlays` `IllegalArgumentException` crash when tapping scroll-to-bottom on an empty list.
+- Fixed `ChatList` share multi-select to match messages by stable `id` instead of structural `indexOf`.
+- Fixed `FilesPicker` `AttachmentGrid` potential `chunked(0)` crash on empty action list.
+- Fixed `HomePage` `abs(seed.hashCode())` crash on `Int.MIN_VALUE`.
+- Fixed `AvatarShape` unconditional infinite animation leak when not loading.
+- Fixed `SecretVault` `prepareShellCommand` to fail closed (`ASK_EACH_TIME`) for unconfigured secrets.
+- Fixed `BackupManager` shared prefs name typo (`chat_floating_window_prefs` -> `chat_floating_window`).
+
+### Branding Cleanup
+- Updated default User-Agent (`SettingPreferencesNetworkPage`, `DataSourceModule`) to `KaizenManas-Android/`.
+- Updated `PhoneUseTool`, `McpOAuthCoordinator`, and `NsdServiceRegistrar` user-facing defaults from `RikkaHub` to `KaizenManas`.
+
 # KaizenManas Advanced — Changelog
 
 All notable changes to **KaizenManas Advanced** (`com.niplex.kaizenmanas`) are tracked here chronologically.
