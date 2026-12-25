@@ -13,11 +13,19 @@ import me.rerere.rikkahub.data.secret.SecretVault
 import me.rerere.rikkahub.data.secret.formatSecretPlaceholder
 import me.rerere.rikkahub.data.secret.normalizeEnvVarName
 import me.rerere.rikkahub.data.secret.normalizeSecretAlias
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import me.rerere.rikkahub.data.model.Assistant
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 
 const val REQUEST_SECRET_TOOL_NAME = "request_secret"
 const val LIST_SECRETS_TOOL_NAME = "list_secrets"
 const val SAVE_SECRET_TOOL_NAME = "save_secret"
 const val DELETE_SECRET_TOOL_NAME = "delete_secret"
+const val VAULT_HTTP_REQUEST_TOOL_NAME = "vault_http_request"
 
 internal fun buildRequestSecretTool(): Tool = Tool(
     name = REQUEST_SECRET_TOOL_NAME,
@@ -164,5 +172,110 @@ internal fun buildDeleteSecretTool(secretVault: SecretVault): Tool = Tool(
             put("alias", alias)
         }
         listOf(UIMessagePart.Text(payload.toString()))
+    },
+)
+
+private val VAULT_HTTP_PLACEHOLDER_REGEX = Regex("""\{\{\s*secret\s*:\s*([A-Za-z0-9_.-]+)\s*\}\}""")
+
+internal fun buildVaultHttpRequestTool(
+    secretVault: SecretVault,
+    okHttpClient: OkHttpClient,
+    assistant: Assistant,
+): Tool = Tool(
+    name = VAULT_HTTP_REQUEST_TOOL_NAME,
+    description = """
+        Perform an outbound HTTP/HTTPS API request directly on the Android host outside PRoot,
+        injecting encrypted Vault credentials via {{secret:ALIAS}} placeholders in the URL, headers, or body.
+        Raw API keys never enter shell arguments, environment variables, or model context, and responses are automatically redacted.
+    """.trimIndent().replace("\n", " "),
+    parameters = {
+        InputSchema.Obj(
+            properties = buildJsonObject {
+                put("method", buildJsonObject {
+                    put("type", "string")
+                    put("description", "HTTP method: GET, POST, PUT, PATCH, DELETE, or HEAD (default GET)")
+                })
+                put("url", buildJsonObject {
+                    put("type", "string")
+                    put("description", "Target https:// or http:// URL (may contain {{secret:ALIAS}})")
+                })
+                put("headers", buildJsonObject {
+                    put("type", "object")
+                    put("description", "Optional JSON object of HTTP headers (values may contain {{secret:ALIAS}} e.g. 'Bearer {{secret:GITHUB_TOKEN}}')")
+                })
+                put("body", buildJsonObject {
+                    put("type", "string")
+                    put("description", "Optional request body string (may contain {{secret:ALIAS}})")
+                })
+                put("content_type", buildJsonObject {
+                    put("type", "string")
+                    put("description", "Optional Content-Type header for body (default application/json; charset=utf-8)")
+                })
+            },
+            required = listOf("url"),
+        )
+    },
+    needsApproval = { args ->
+        val rawPayload = args.toString()
+        secretVault.requiresApprovalForCommand(rawPayload, assistant.secretPolicies)
+    },
+    execute = { args ->
+        val obj = args.jsonObject
+        val method = (obj["method"]?.jsonPrimitive?.contentOrNull?.trim()?.uppercase()).orEmpty().ifBlank { "GET" }
+        val allowedMethods = setOf("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD")
+        require(method in allowedMethods) { "Unsupported HTTP method: $method" }
+
+        val rawUrl = obj["url"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        require(rawUrl.startsWith("https://", ignoreCase = true) || rawUrl.startsWith("http://", ignoreCase = true)) {
+            "URL must start with https:// or http://"
+        }
+
+        fun resolveText(input: String): String = VAULT_HTTP_PLACEHOLDER_REGEX.replace(input) { match ->
+            val alias = match.groupValues[1]
+            secretVault.resolveSecretForPolicy(alias, assistant.secretPolicies)
+        }
+
+        val resolvedUrl = resolveText(rawUrl)
+        val reqBuilder = Request.Builder().url(resolvedUrl)
+
+        val headersObj = obj["headers"]?.jsonObject
+        headersObj?.forEach { (k, v) ->
+            val rawVal = v.jsonPrimitive.contentOrNull ?: return@forEach
+            reqBuilder.header(k, resolveText(rawVal))
+        }
+
+        val rawBody = obj["body"]?.jsonPrimitive?.contentOrNull
+        val contentType = obj["content_type"]?.jsonPrimitive?.contentOrNull?.trim()
+            ?.takeIf { it.isNotBlank() } ?: "application/json; charset=utf-8"
+
+        when (method) {
+            "GET", "HEAD" -> reqBuilder.method(method, null)
+            "DELETE" -> {
+                val body = rawBody?.let { resolveText(it).toRequestBody(contentType.toMediaTypeOrNull()) }
+                reqBuilder.method(method, body)
+            }
+            else -> {
+                val body = resolveText(rawBody.orEmpty()).toRequestBody(contentType.toMediaTypeOrNull())
+                reqBuilder.method(method, body)
+            }
+        }
+
+        val resultText = withContext(Dispatchers.IO) {
+            okHttpClient.newCall(reqBuilder.build()).execute().use { resp ->
+                val rawRespBody = resp.body?.string().orEmpty()
+                val clipped = if (rawRespBody.length > 16_000) {
+                    rawRespBody.take(16_000) + "\n... [truncated ${rawRespBody.length - 16_000} chars]"
+                } else {
+                    rawRespBody
+                }
+                val payload = buildJsonObject {
+                    put("status", resp.code)
+                    put("ok", resp.isSuccessful)
+                    put("body", secretVault.redactSecrets(clipped))
+                }
+                payload.toString()
+            }
+        }
+        listOf(UIMessagePart.Text(secretVault.redactSecrets(resultText)))
     },
 )

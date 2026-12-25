@@ -115,6 +115,7 @@ val appModule = module {
             settingsStore = get(),
             agentHub = get(),
             mediaGenerationManager = get(),
+            okHttpClient = get(),
         )
     }
 

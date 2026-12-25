@@ -785,7 +785,7 @@ private fun DrawerEntry(
             .fillMaxWidth()
             .padding(horizontal = 4.dp),
         shape = MaterialTheme.shapes.medium,
-        color = if (LocalDarkMode.current) Color(0xFF141416) else if (LocalDarkMode.current) Color(0xFF141416) else MaterialTheme.colorScheme.surfaceContainerLow,
+        color = if (LocalDarkMode.current) Color(0xFF141416) else MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Row(
@@ -838,7 +838,7 @@ private fun MemoryDreamingEntry(onClick: () -> Unit) {
             .fillMaxWidth()
             .padding(horizontal = 4.dp),
         shape = MaterialTheme.shapes.medium,
-        color = if (LocalDarkMode.current) Color(0xFF141416) else if (LocalDarkMode.current) Color(0xFF141416) else MaterialTheme.colorScheme.surfaceContainerLow,
+        color = if (LocalDarkMode.current) Color(0xFF141416) else MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Row(
             modifier = Modifier
@@ -965,7 +965,7 @@ private fun ConversationSortButton(
         Surface(
             onClick = { menuExpanded = true },
             shape = CircleShape,
-            color = if (LocalDarkMode.current) Color(0xFF141416) else if (LocalDarkMode.current) Color(0xFF141416) else MaterialTheme.colorScheme.surfaceContainerLow,
+            color = if (LocalDarkMode.current) Color(0xFF141416) else MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
             Tooltip(
                 tooltip = { Text(stringResource(R.string.chat_page_sort_conversations)) }

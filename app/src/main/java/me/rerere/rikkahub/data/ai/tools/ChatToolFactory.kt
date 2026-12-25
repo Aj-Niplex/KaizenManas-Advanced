@@ -11,6 +11,8 @@ import me.rerere.ai.ui.UIMessagePart
 import me.rerere.rikkahub.data.ai.mcp.McpManager
 import me.rerere.rikkahub.data.ai.tools.local.LocalToolOption
 import me.rerere.rikkahub.data.ai.tools.local.LocalTools
+import me.rerere.rikkahub.data.ai.tools.local.buildVaultHttpRequestTool
+import okhttp3.OkHttpClient
 import me.rerere.mediagen.provider.MediaGenerationManager
 import me.rerere.rikkahub.data.agent.KaizenAgentHub
 import me.rerere.rikkahub.data.datastore.Settings
@@ -56,6 +58,7 @@ class ChatToolFactory(
     private val settingsStore: SettingsStore,
     private val agentHub: KaizenAgentHub,
     private val mediaGenerationManager: MediaGenerationManager,
+    private val okHttpClient: OkHttpClient,
 ) {
     suspend fun createTools(
         settings: Settings,
@@ -78,6 +81,7 @@ class ChatToolFactory(
             if (LocalToolOption.SecretVault !in assistant.localTools) {
                 addAll(localTools.getSecretVaultTools())
             }
+            add(buildVaultHttpRequestTool(secretVault = secretVault, okHttpClient = okHttpClient, assistant = assistant))
             addAll(
                 createKaizenHarnessTools(
                     context = context,
