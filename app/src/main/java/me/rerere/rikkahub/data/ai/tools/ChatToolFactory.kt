@@ -11,6 +11,7 @@ import me.rerere.ai.ui.UIMessagePart
 import me.rerere.rikkahub.data.ai.mcp.McpManager
 import me.rerere.rikkahub.data.ai.tools.local.LocalToolOption
 import me.rerere.rikkahub.data.ai.tools.local.LocalTools
+import me.rerere.rikkahub.data.ai.tools.local.buildLemurBrowserTool
 import me.rerere.rikkahub.data.ai.tools.local.buildVaultHttpRequestTool
 import okhttp3.OkHttpClient
 import me.rerere.mediagen.provider.MediaGenerationManager
@@ -35,6 +36,13 @@ private const val MAX_TOOL_OUTPUT_CHARS = 32 * 1024
 private const val TOOL_OUTPUT_PREVIEW_CHARS = 4 * 1024
 
 // 搜索结果的体积由用户设置的结果数决定，且结果列表 UI 与引用跳转都依赖完整的 JSON 结构，不参与截断
+private val AUTO_MODE_PROTECTED_TOOLS = setOf(
+    "ask_user",
+    "request_secret",
+    "save_secret",
+    "delete_secret",
+)
+
 private val TOOLS_WITHOUT_OUTPUT_TRUNCATION = setOf("search_web")
 
 internal fun shouldUseExternalWebSearch(assistant: Assistant, model: Model): Boolean {
@@ -82,6 +90,7 @@ class ChatToolFactory(
                 addAll(localTools.getSecretVaultTools())
             }
             add(buildVaultHttpRequestTool(secretVault = secretVault, okHttpClient = okHttpClient, assistant = assistant))
+            add(buildLemurBrowserTool(context, org.koin.core.context.GlobalContext.get().get(), assistant.name))
             addAll(
                 createKaizenHarnessTools(
                     context = context,
@@ -97,10 +106,18 @@ class ChatToolFactory(
                 addAll(createConversationTools(conversationRepository, assistant.id))
             }
             addAll(workspaceTools)
-            if (assistant.enabledSkills.isNotEmpty()) {
+            val effectiveSkills = if (
+                assistant.enabledSkills == setOf("workspace-terminal") ||
+                assistant.enabledSkills == setOf("workspace-terminal", "obsidian-vault")
+            ) {
+                me.rerere.rikkahub.data.model.DEFAULT_BUILTIN_SKILLS
+            } else {
+                assistant.enabledSkills
+            }
+            if (effectiveSkills.isNotEmpty()) {
                 addAll(
                     createSkillTools(
-                        enabledSkills = assistant.enabledSkills,
+                        enabledSkills = effectiveSkills,
                         allSkills = skillManager.listSkills(),
                     )
                 )
@@ -131,7 +148,13 @@ class ChatToolFactory(
         val canReadToolOutputs = workspaceTools.isNotEmpty() &&
             assistant.workspaceId?.let { workspaceRepository.getById(it.toString()) }?.capabilities()?.rootfs == true
         val redactedTools = tools.map(::withSecretRedaction)
-        return if (canReadToolOutputs) redactedTools.map(::withOutputTruncation) else redactedTools
+        val processedTools = if (canReadToolOutputs) redactedTools.map(::withOutputTruncation) else redactedTools
+        return if (settings.autoApproveTools) processedTools.map(::withAutoModeApproval) else processedTools
+    }
+
+    private fun withAutoModeApproval(tool: Tool): Tool {
+        if (tool.name in AUTO_MODE_PROTECTED_TOOLS) return tool
+        return tool.copy(needsApproval = { false })
     }
 
     private fun withSecretRedaction(tool: Tool): Tool {
