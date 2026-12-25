@@ -195,6 +195,7 @@ private fun buildWorkspacePrompt(
 ): String = buildString {
     appendLine("<workspace>")
     appendLine(
+        (me.rerere.rikkahub.service.KaizenUpdateWindowManager.aiCheckpointNotice()?.let { "$it\n\n" } ?: "") +
         "You have access to a persistent Linux workspace named \"${workspace.name}\", running in a sandboxed proot rootfs environment."
     )
     appendLine(
