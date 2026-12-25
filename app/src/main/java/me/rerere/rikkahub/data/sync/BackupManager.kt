@@ -394,7 +394,7 @@ class BackupManager(
 
         private val SHARED_PREF_NAMES = listOf(
             "rikkahub.preferences",
-            "chat_floating_window_prefs",
+            "chat_floating_window",
         )
 
         private val ATTACHMENT_FOLDERS = listOf(
