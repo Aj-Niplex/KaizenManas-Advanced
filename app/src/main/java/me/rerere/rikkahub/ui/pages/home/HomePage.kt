@@ -1282,7 +1282,7 @@ fun KaizenCharacterAvatar(
     showStarBadge: Boolean = false,
     isPaBadge: Boolean = false,
 ) {
-    val hash = abs(seed.hashCode())
+    val hash = (seed.hashCode() and Int.MAX_VALUE)
     val color = CharacterPalette[hash % CharacterPalette.size]
     val shapeType = hash % 4
 
