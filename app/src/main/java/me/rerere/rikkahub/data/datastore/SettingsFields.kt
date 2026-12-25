@@ -118,6 +118,8 @@ internal val SETTINGS_FIELDS: List<SettingsField<*, *>> = with(SettingsStore) {
 
         // 自动压缩
         plain(ENABLE_AUTO_COMPRESS, Settings::enableAutoCompress) { copy(enableAutoCompress = it) },
+        plain(AUTO_APPROVE_TOOLS, Settings::autoApproveTools) { copy(autoApproveTools = it) },
+        plain(HIDDEN_CLOUD_MODE, Settings::hiddenCloudMode) { copy(hiddenCloudMode = it) },
         plain(AUTO_COMPRESS_THRESHOLD, Settings::autoCompressThreshold) { copy(autoCompressThreshold = it) },
 
         // 提供商
