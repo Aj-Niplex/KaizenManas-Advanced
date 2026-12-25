@@ -177,8 +177,13 @@ class TtsController(
     }
 
     /** 快进当前音频 */
-    fun fastForward(ms: Long = 5_000) {
+    fun fastForward(ms: Long = 15_000) {
         audio.seekBy(ms)
+    }
+
+    /** 快退当前音频 */
+    fun rewind(ms: Long = 15_000) {
+        audio.seekBy(-ms)
     }
 
     /** 设置播放速度 */
