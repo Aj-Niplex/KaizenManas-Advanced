@@ -14,16 +14,19 @@ import kotlin.math.roundToInt
 
 @Composable
 fun rememberAvatarShape(loading: Boolean): Shape {
-    val infiniteTransition = rememberInfiniteTransition()
+    if (!loading) return CircleShape
+    val infiniteTransition = rememberInfiniteTransition(label = "avatar_shape")
     val rotateAngle = infiniteTransition.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
         animationSpec = infiniteRepeatable(
             animation = tween(
-                durationMillis = 3000,
+                durationMillis = 8000,
                 easing = LinearEasing
             ),
-        )
+        ),
+        label = "avatar_rotate",
     )
-    return if (loading) MaterialShapes.Cookie6Sided.toShape(rotateAngle.value.roundToInt()) else CircleShape
+    val bucket = (rotateAngle.value / 15f).roundToInt() * 15
+    return MaterialShapes.Cookie6Sided.toShape(bucket)
 }
