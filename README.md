@@ -6,7 +6,7 @@
 
 **Pure AMOLED multi-agent Android OS with shared Linux terminal, browser automation, and instant-transfer backups.**
 
-[![Version](https://img.shields.io/badge/version-v1.0.0--alpha17-000000?style=flat-square&logo=android&logoColor=white)](https://github.com/Aj-Niplex/KaizenManas-Advanced/releases)
+[![Version](https://img.shields.io/badge/version-v1.0.0--alpha18-000000?style=flat-square&logo=android&logoColor=white)](https://github.com/Aj-Niplex/KaizenManas-Advanced/releases)
 [![Platform](https://img.shields.io/badge/platform-Android%2011%2B%20(ARM64)-141416?style=flat-square)](https://github.com/Aj-Niplex/KaizenManas-Advanced/releases)
 [![Rootfs](https://img.shields.io/badge/linux-Ubuntu%2024.04%20Shared%20Rootfs-141416?style=flat-square&logo=ubuntu&logoColor=white)](https://github.com/Aj-Niplex/kaizen-ubuntu-rootfs)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-141416?style=flat-square)](LICENSE)
