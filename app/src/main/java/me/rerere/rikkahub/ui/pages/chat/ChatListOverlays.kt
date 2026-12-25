@@ -176,7 +176,8 @@ internal fun BoxScope.MessageJumper(
             Surface(
                 onClick = {
                     scope.launch {
-                        state.scrollToItem(state.layoutInfo.totalItemsCount - 1)
+                        val lastIndex = state.layoutInfo.totalItemsCount - 1
+                        if (lastIndex >= 0) state.scrollToItem(lastIndex)
                     }
                 },
                 shape = CircleShape,
