@@ -41,16 +41,12 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeFlexibleTopAppBar
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -91,13 +87,18 @@ import me.rerere.hugeicons.stroke.Settings03
 import me.rerere.hugeicons.stroke.Share04
 import me.rerere.hugeicons.stroke.SmartPhone01
 import me.rerere.hugeicons.stroke.Sun01
-import me.rerere.hugeicons.stroke.Tiktok
 import me.rerere.hugeicons.stroke.WavingHand01
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.Screen
 import me.rerere.rikkahub.data.datastore.isNotConfigured
 import me.rerere.rikkahub.data.files.FilesManager
 import me.rerere.rikkahub.ui.components.nav.BackButton
+import me.rerere.hugeicons.stroke.Cancel01
+import me.rerere.hugeicons.stroke.Internet
+import me.rerere.hugeicons.stroke.PaintBoard
+import me.rerere.hugeicons.stroke.Search01
+import me.rerere.rikkahub.ui.components.ui.KawaiiGlassTextField
+import me.rerere.rikkahub.ui.theme.KawaiiAmoledTokens
 import me.rerere.rikkahub.ui.components.ui.CardGroup
 import me.rerere.rikkahub.ui.components.ui.CardGroupIcon
 import me.rerere.rikkahub.ui.components.ui.ConnectedChoiceButtons
@@ -110,12 +111,8 @@ import me.rerere.rikkahub.ui.context.LocalNavController
 import me.rerere.rikkahub.ui.hooks.rememberColorMode
 import me.rerere.rikkahub.ui.theme.ColorMode
 import me.rerere.rikkahub.ui.theme.CustomColors
-import me.rerere.rikkahub.utils.joinQQGroup
 import me.rerere.rikkahub.utils.openUrl
 import me.rerere.rikkahub.utils.plus
-import me.rerere.rikkahub.utils.writeClipboardText
-import me.rerere.ui.icons.DiscordIcon
-import me.rerere.ui.icons.TencentQQIcon
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 
@@ -132,6 +129,12 @@ fun SettingPage(vm: SettingVM = koinViewModel()) {
     val context = LocalContext.current
     val updateStatus by KaizenUpdateWindowManager.status.collectAsState()
     var checkingUpdate by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+    fun matches(vararg terms: String): Boolean {
+        val q = searchQuery.trim()
+        if (q.isEmpty()) return true
+        return terms.any { it.contains(q, ignoreCase = true) }
+    }
     val localNetworkPermission = rememberLocalNetworkPermissionState()
     val notificationPermission = rememberNotificationPermissionState()
 
@@ -189,11 +192,60 @@ fun SettingPage(vm: SettingVM = koinViewModel()) {
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = androidx.compose.ui.graphics.Color(0xFF000000)
     ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = innerPadding + PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
         ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+            ) {
+                KawaiiGlassTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = {
+                        Text(
+                            text = "Search settings, browser, voice, obsidian, backup...",
+                            color = KawaiiAmoledTokens.TextMuted,
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = HugeIcons.Search01,
+                            contentDescription = "Search settings",
+                            modifier = Modifier.size(18.dp),
+                            tint = KawaiiAmoledTokens.LavenderMist,
+                        )
+                    },
+                    trailingIcon = if (searchQuery.isNotBlank()) {
+                        {
+                            IconButton(
+                                onClick = { searchQuery = "" },
+                                modifier = Modifier.size(28.dp),
+                            ) {
+                                Icon(
+                                    imageVector = HugeIcons.Cancel01,
+                                    contentDescription = "Clear search",
+                                    modifier = Modifier.size(16.dp),
+                                    tint = KawaiiAmoledTokens.TextSecondary,
+                                )
+                            }
+                        }
+                    } else null,
+                    accentColor = KawaiiAmoledTokens.LavenderMist,
+                )
+            }
+
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
             if (settings.isNotConfigured()) {
                 item {
                     ProviderConfigWarningCard(
@@ -214,6 +266,7 @@ fun SettingPage(vm: SettingVM = koinViewModel()) {
                 }
             }
 
+            if (matches("general", "color", "mode", "dark", "light", "preferences", "assistant", "agent", "swarm", "extensions", "automation", "browser", "lemur", "accessibility", "overlay", "theme", "kawaii", "ui", "chat", "font", "network", "proxy")) {
             item("generalSettings") {
                 var colorMode by rememberColorMode()
                 val containerColor = MaterialTheme.colorScheme.primaryContainer
@@ -221,6 +274,62 @@ fun SettingPage(vm: SettingVM = koinViewModel()) {
                 CardGroup(
                     title = { Text(stringResource(R.string.setting_page_general_settings)) },
                 ) {
+                    if (matches("browser", "automation", "lemur", "accessibility", "phone use", "overlay", "auto approve", "tools")) {
+                        item(
+                            onClick = { navController.navigate(Screen.SettingAutomation) },
+                            leadingContent = {
+                                CardGroupIcon(
+                                    HugeIcons.SmartPhone01,
+                                    containerColor = KawaiiAmoledTokens.MintMacaron.copy(alpha = 0.22f),
+                                    contentColor = KawaiiAmoledTokens.MintMacaron,
+                                )
+                            },
+                            supportingContent = { Text("1-tap Accessibility, Overlay, Lemur Browser & Auto-Approve") },
+                            headlineContent = { Text("Browser & Automation") },
+                        )
+                    }
+                    if (matches("kawaii", "theme", "color", "palette", "glass", "appearance")) {
+                        item(
+                            onClick = { navController.navigate(Screen.SettingTheme) },
+                            leadingContent = {
+                                CardGroupIcon(
+                                    HugeIcons.PaintBoard,
+                                    containerColor = KawaiiAmoledTokens.SakuraPink.copy(alpha = 0.22f),
+                                    contentColor = KawaiiAmoledTokens.SakuraPink,
+                                )
+                            },
+                            supportingContent = { Text("AMOLED Glass palettes, pastel accents & visual theme") },
+                            headlineContent = { Text("Kawaii Theme Studio") },
+                        )
+                    }
+                    if (matches("chat", "ui", "typography", "font", "layout", "markdown", "display")) {
+                        item(
+                            onClick = { navController.navigate(Screen.SettingPreferencesUI) },
+                            leadingContent = {
+                                CardGroupIcon(
+                                    HugeIcons.Settings03,
+                                    containerColor = KawaiiAmoledTokens.LavenderMist.copy(alpha = 0.22f),
+                                    contentColor = KawaiiAmoledTokens.LavenderMist,
+                                )
+                            },
+                            supportingContent = { Text("Chat layout, typography, streaming & message controls") },
+                            headlineContent = { Text("Chat UI & Typography") },
+                        )
+                    }
+                    if (matches("network", "proxy", "http", "socks", "dns", "connection")) {
+                        item(
+                            onClick = { navController.navigate(Screen.SettingPreferencesNetwork) },
+                            leadingContent = {
+                                CardGroupIcon(
+                                    HugeIcons.Internet,
+                                    containerColor = KawaiiAmoledTokens.SkyCloud.copy(alpha = 0.22f),
+                                    contentColor = KawaiiAmoledTokens.SkyCloud,
+                                )
+                            },
+                            supportingContent = { Text("Proxy, timeouts & custom network routing") },
+                            headlineContent = { Text("Network & Proxy") },
+                        )
+                    }
                     formItem {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -273,6 +382,8 @@ fun SettingPage(vm: SettingVM = koinViewModel()) {
                 }
             }
 
+            }
+            if (matches("model", "default", "provider", "api", "search", "web", "tts", "stt", "voice", "speech", "media", "image", "mcp", "server", "secret", "vault", "key", "hotspot")) {
             item("modelServices") {
                 val containerColor = MaterialTheme.colorScheme.tertiaryContainer
                 val contentColor = MaterialTheme.colorScheme.onTertiaryContainer
@@ -330,6 +441,8 @@ fun SettingPage(vm: SettingVM = koinViewModel()) {
                 }
             }
 
+            }
+            if (matches("obsidian", "vault", "user", "agent", "folder", "saf", "update", "trigger", "version", "release", "github")) {
             item("obsidianAndUpdates") {
                 val containerColor = MaterialTheme.colorScheme.primaryContainer
                 val contentColor = MaterialTheme.colorScheme.onPrimaryContainer
@@ -423,6 +536,8 @@ fun SettingPage(vm: SettingVM = koinViewModel()) {
                 }
             }
 
+            }
+            if (matches("data", "backup", "restore", "export", "import", "transfer", "storage", "files", "cache")) {
             item("dataSettings") {
                 val storageState by produceState(-1 to 0L) {
                     value = filesManager.countChatFiles()
@@ -459,6 +574,8 @@ fun SettingPage(vm: SettingVM = koinViewModel()) {
                 }
             }
 
+            }
+            if (matches("about", "github", "quick start", "docs", "documentation", "logs", "request", "share", "version")) {
             item("aboutSettings") {
                 val context = LocalContext.current
                 val shareText = stringResource(R.string.setting_page_share_text)
@@ -530,6 +647,8 @@ fun SettingPage(vm: SettingVM = koinViewModel()) {
                     )
                 }
             }
+            }
+        }
         }
     }
 }
@@ -561,7 +680,7 @@ private fun ProviderConfigWarningCard(onClick: () -> Unit) {
                 Box(
                     modifier = Modifier
                         .size(56.dp)
-                        .background(Color(0xFFEF4444).copy(alpha = 0.16f), MaterialShapes.Cookie9Sided.toShape()),
+                        .background(Color(0xFFEF4444).copy(alpha = 0.16f), RoundedCornerShape(16.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -611,57 +730,4 @@ private fun Uri.toObsidianStoragePath(): String? {
         else -> return null
     }
     return if (relative.isEmpty()) base else "$base/$relative"
-}
-
-private data class QQGroup(
-    val name: String,
-    val key: String? = null,
-    val number: String? = null,
-    val icon: ImageVector = TencentQQIcon,
-)
-
-private val QQ_GROUPS = listOf(
-    QQGroup("KaizenManas Community", "4POE46u9e_zoy1TkNfWdCvueR9CKFJdk"),
-    QQGroup("KaizenManas Builders", "Qsm0whzbPsm1UyNpR683ulLyMZ2Pqrw0"),
-    QQGroup("KaizenManas Swarm", "Qc9oP-9tXioZeQEvEvI2_owWtBAIx3lS"),
-    QQGroup("抖音一群", number = "569655479852", icon = HugeIcons.Tiktok),
-)
-
-@Composable
-private fun QQGroupBottomSheet(onDismiss: () -> Unit) {
-    val context = LocalContext.current
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            QQ_GROUPS.forEach { group ->
-                ListItem(
-                    onClick = {
-                        if (group.number != null) {
-                            context.writeClipboardText(group.number)
-                            Toast.makeText(context, "群号已复制", Toast.LENGTH_SHORT).show()
-                        } else {
-                            context.joinQQGroup(group.key)
-                        }
-                        onDismiss()
-                    },
-                    supportingContent = group.number?.let { number ->
-                        { Text(number) }
-                    },
-                    leadingContent = {
-                        Icon(
-                            imageVector = group.icon,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.secondary
-                        )
-                    },
-                ) {
-                    Text(group.name)
-                }
-            }
-        }
-    }
 }
