@@ -89,6 +89,8 @@ import me.rerere.rikkahub.utils.fileSizeToString
 import org.koin.compose.koinInject
 import java.io.File
 import java.util.concurrent.TimeUnit
+import androidx.compose.ui.graphics.Color
+import me.rerere.rikkahub.ui.theme.LocalDarkMode
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -343,7 +345,7 @@ private fun FolderRow(
                 onCheckedChange = { if (!selected) onFolderSelected(folder) },
                 modifier = Modifier.semantics { role = Role.Tab },
                 colors = ToggleButtonDefaults.colors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    containerColor = if (LocalDarkMode.current) Color(0xFF141416) else MaterialTheme.colorScheme.surfaceContainerHighest,
                 ),
             ) {
                 Text(
@@ -384,7 +386,7 @@ private fun FileItem(
                     .padding(FileItemPreviewInset)
                     // 预览图内缩一圈，圆角跟着减小，和卡片外沿保持同心
                     .clip(RoundedCornerShape(FileItemCorner - FileItemPreviewInset))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .background(if (LocalDarkMode.current) Color(0xFF141416) else MaterialTheme.colorScheme.surfaceContainerHigh)
             ) {
                 if (file.mimeType.startsWith("image/")) {
                     AsyncImage(

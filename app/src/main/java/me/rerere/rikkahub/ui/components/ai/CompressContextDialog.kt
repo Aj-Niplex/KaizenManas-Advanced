@@ -33,6 +33,8 @@ import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Add01
 import me.rerere.hugeicons.stroke.Remove01
 import me.rerere.rikkahub.R
+import androidx.compose.ui.graphics.Color
+import me.rerere.rikkahub.ui.theme.LocalDarkMode
 
 @Composable
 fun CompressContextDialog(
@@ -103,7 +105,7 @@ fun CompressContextDialog(
                                 .padding(horizontal = 4.dp)
                                 .width(56.dp)
                                 .background(
-                                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    color = if (LocalDarkMode.current) Color(0xFF141416) else MaterialTheme.colorScheme.surfaceContainerHighest,
                                     shape = RoundedCornerShape(12.dp),
                                 )
                                 .padding(vertical = 8.dp),

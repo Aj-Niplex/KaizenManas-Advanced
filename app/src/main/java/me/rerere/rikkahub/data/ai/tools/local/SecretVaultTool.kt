@@ -262,7 +262,7 @@ internal fun buildVaultHttpRequestTool(
 
         val resultText = withContext(Dispatchers.IO) {
             okHttpClient.newCall(reqBuilder.build()).execute().use { resp ->
-                val rawRespBody = resp.body?.string().orEmpty()
+                val rawRespBody = resp.body.string()
                 val clipped = if (rawRespBody.length > 16_000) {
                     rawRespBody.take(16_000) + "\n... [truncated ${rawRespBody.length - 16_000} chars]"
                 } else {

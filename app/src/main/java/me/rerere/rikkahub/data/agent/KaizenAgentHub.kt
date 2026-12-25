@@ -324,6 +324,11 @@ class KaizenAgentHub(
     fun activitiesForConversation(conversationId: String): List<AgentActivityEvent> =
         _activities.value.filter { it.conversationId == conversationId }
 
+    fun nextHopDepthFor(conversationId: String, fromAgentId: String): Int =
+        (activitiesForConversation(conversationId)
+            .firstOrNull { it.toAgentId == fromAgentId }
+            ?.hopDepth ?: 0) + 1
+
     fun addTodo(title: String, ownerAgentName: String = ""): AgentTodoItem {
         val item = AgentTodoItem(title = title.trim(), ownerAgentName = ownerAgentName.trim())
         synchronized(lock) {

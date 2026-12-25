@@ -32,6 +32,7 @@ import me.rerere.rikkahub.data.model.AgentWorkspaceMount
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.model.MountAccessMode
 import me.rerere.rikkahub.data.model.SecretAccessPolicy
+import me.rerere.rikkahub.data.model.AgentTier
 import me.rerere.rikkahub.data.model.agentTier
 import me.rerere.rikkahub.data.model.agentVenvSlug
 import me.rerere.rikkahub.data.model.resolvedUsername
@@ -267,13 +268,13 @@ private fun buildSendAgentDmTool(
     agentHub: KaizenAgentHub,
 ): Tool = Tool(
     name = "send_agent_dm",
-    description = "Delegate a task or message to another specialist agent without cluttering the main chat. The exchange is logged to the inline 'Chatted with N agents >' popup.",
+    description = "Send a direct message / delegation request to another KaizenManas agent following the 3-tier org hierarchy (PA <-> HoD <-> Tier-3 within same department). Records activity for the inline 'Chatted with N agents >' popup and enforces MAX_DELEGATION_HOPS.",
     parameters = {
         InputSchema.Obj(
             properties = buildJsonObject {
-                put("target_agent_name", buildJsonObject { put("type", "string"); put("description", "Name or ID of the target agent") })
+                put("target_agent_name", buildJsonObject { put("type", "string"); put("description", "Name, @username, or ID of the target agent") })
                 put("message", buildJsonObject { put("type", "string"); put("description", "Task or question for the target agent") })
-                put("summary", buildJsonObject { put("type", "string"); put("description", "One-line summary shown in the Agent Activity popup") })
+                put("summary", buildJsonObject { put("type", "string"); put("description", "Short 1-line summary shown in the inline agent activity chip") })
             },
             required = listOf("target_agent_name", "message"),
         )
@@ -283,38 +284,78 @@ private fun buildSendAgentDmTool(
         val obj = args.jsonObject
         val targetQuery = obj["target_agent_name"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
         val message = obj["message"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
-        val summary = obj["summary"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty().ifBlank { message.take(120) }
+        val summary = obj["summary"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            .ifBlank { message.take(120) }
 
-        val existingCount = agentHub.activitiesForConversation(conversationId.toString()).size
+        val convKey = conversationId.toString()
+        val existingCount = agentHub.activitiesForConversation(convKey).size
         if (existingCount >= MAX_DELEGATION_HOPS * 6) {
-            error("Delegation loop safety limit reached for this thread.")
+            error("Agent delegation fan-out cap reached for this thread ($existingCount messages). Return control to the user.")
+        }
+
+        val nextHopDepth = agentHub.nextHopDepthFor(convKey, currentAssistant.id.toString())
+        if (nextHopDepth > MAX_DELEGATION_HOPS) {
+            error("Delegation hop depth exceeded ($nextHopDepth > $MAX_DELEGATION_HOPS) for this thread. Return control to the user.")
         }
 
         val settings = settingsStore.settingsFlow.first()
-        val cleanTargetQuery = targetQuery.removePrefix("@")
+        val cleanQuery = targetQuery.removePrefix("@")
         val target = settings.assistants.firstOrNull {
-            it.id.toString().equals(cleanTargetQuery, ignoreCase = true) ||
-                it.name.equals(cleanTargetQuery, ignoreCase = true) ||
-                it.resolvedUsername().equals(cleanTargetQuery, ignoreCase = true)
+            it.id.toString().equals(cleanQuery, ignoreCase = true) ||
+                it.name.equals(cleanQuery, ignoreCase = true) ||
+                it.resolvedUsername().equals(cleanQuery, ignoreCase = true)
+        } ?: error("Target agent '$targetQuery' not found. Use list_agents_and_groups to see valid agents.")
+
+        if (target.id == currentAssistant.id) {
+            error("Agents cannot send a DM to themselves.")
         }
-        val toId = target?.id?.toString() ?: targetQuery
-        val toName = target?.name?.ifBlank { targetQuery } ?: targetQuery
+
+        val currentTier = currentAssistant.agentTier()
+        val targetTier = target.agentTier()
+        val sameDept = currentAssistant.department.isNotBlank() &&
+            currentAssistant.department.equals(target.department, ignoreCase = true)
+        val isCurrentHodOfTarget = currentTier == AgentTier.HEAD_OF_DEPARTMENT &&
+            (sameDept || target.reportsToUsername.equals(currentAssistant.resolvedUsername(), ignoreCase = true))
+        val isTargetAssignedHod = targetTier == AgentTier.HEAD_OF_DEPARTMENT &&
+            (sameDept || currentAssistant.reportsToUsername.equals(target.resolvedUsername(), ignoreCase = true))
+
+        val allowed = when (currentTier) {
+            AgentTier.PA -> targetTier == AgentTier.HEAD_OF_DEPARTMENT ||
+                (targetTier == AgentTier.AGENT && target.reportsToUsername.equals("pa", ignoreCase = true))
+            AgentTier.HEAD_OF_DEPARTMENT -> targetTier == AgentTier.PA ||
+                (targetTier == AgentTier.AGENT && isCurrentHodOfTarget)
+            AgentTier.AGENT -> isTargetAssignedHod ||
+                (targetTier == AgentTier.PA && currentAssistant.reportsToUsername.equals("pa", ignoreCase = true))
+        }
+        if (!allowed) {
+            val routeHint = when (currentTier) {
+                AgentTier.AGENT -> "Route through your Head of Department (@${currentAssistant.reportsToUsername.ifBlank { "pa" }})."
+                AgentTier.HEAD_OF_DEPARTMENT -> "Cross-department coordination must route through @pa."
+                AgentTier.PA -> "Delegate to the department's Head of Department instead of bypassing them."
+            }
+            error(
+                "3-tier routing policy violation: @${currentAssistant.resolvedUsername()} ($currentTier) cannot DM @${target.resolvedUsername()} ($targetTier) directly. $routeHint"
+            )
+        }
 
         val event = agentHub.recordAgentActivity(
-            conversationId = conversationId.toString(),
+            conversationId = convKey,
             fromAgentId = currentAssistant.id.toString(),
             fromAgentName = currentAssistant.name.ifBlank { "Lead" },
-            toAgentId = toId,
-            toAgentName = toName,
+            toAgentId = target.id.toString(),
+            toAgentName = target.name.ifBlank { target.resolvedUsername() },
             summary = summary,
-            transcript = "${currentAssistant.name.ifBlank { "Agent" }} → $toName:\n$message",
+            transcript = message,
+            hopDepth = nextHopDepth,
         )
         val payload = buildJsonObject {
             put("logged", true)
-            put("eventId", event.id)
-            put("toAgent", toName)
-            put("venvPath", target?.let { "/workspace/.venvs/${it.agentVenvSlug()}" } ?: "/workspace/.venvs/default")
-            put("note", "Delegation recorded in Agent Activity popup for this thread.")
+            put("activityId", event.id)
+            put("toAgent", event.toAgentName)
+            put("toUsername", "@${target.resolvedUsername()}")
+            put("hopDepth", event.hopDepth)
+            put("maxHops", MAX_DELEGATION_HOPS)
+            put("note", "Delegation recorded in KaizenManas Agent Hub (hop ${event.hopDepth}/$MAX_DELEGATION_HOPS) and visible in the inline agent activity strip.")
         }
         listOf(UIMessagePart.Text(payload.toString()))
     },
@@ -1292,40 +1333,60 @@ private fun buildCreateHeadOfDepartmentTool(
         val obj = args.jsonObject
         val name = obj["name"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty().ifBlank { "Department Lead" }
         val dept = obj["department"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty().ifBlank { name }
-        val rawHandle = obj["username"]?.jsonPrimitive?.contentOrNull?.trim()?.removePrefix("@").orEmpty().ifBlank { name }
-        val username = rawHandle.lowercase().replace(Regex("[^a-z0-9_]+"), "_").trim('_')
-            .let { if (it.isBlank() || it == "pa") "hod_${dept.lowercase().take(10)}" else it }
+        val rawHandle = obj["username"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty().removePrefix("@")
+        val deptSlug = dept.lowercase().replace(Regex("[^a-z0-9_]+"), "_").trim('_').take(10).ifBlank { "dept" }
+        val baseUsername = rawHandle.ifBlank { name }.lowercase()
+            .replace(Regex("[^a-z0-9_]+"), "_")
+            .trim('_')
+            .take(24)
+            .let { if (it.isBlank() || it == "pa") "hod_$deptSlug" else it }
         val mandate = obj["mandate"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
         val isPinned = obj["is_pinned"]?.jsonPrimitive?.booleanOrNull ?: true
 
-        val hod = Assistant(
-            id = Uuid.random(),
-            name = name,
-            username = username,
-            department = dept,
-            reportsToUsername = "pa",
-            automationGoal = mandate,
-            systemPrompt = "You are $name (@$username), Head of Department (Swarm Lead) for the $dept department in KaizenManas, reporting directly to @pa. " +
-                "Department mandate: $mandate. " +
-                "MANDATORY LOGGING: Call log_department_update every hour and immediately after any major decision to log user orders, swarm activity, and key decisions for @pa. " +
-                "MANDATORY ESCALATION: Before any irreversible or dangerous action, call request_escalation_approval to ask @pa for permission. Review escalations from your Tier-3 subordinates.",
-            isPa = false,
-            isLead = true,
-            isPinned = isPinned,
-            isolatedVenvEnabled = true,
-            shellGuardEnabled = true,
-        )
+        var createdHod: Assistant? = null
         settingsStore.update { current ->
+            val existingHandles = current.assistants.map { it.resolvedUsername().lowercase() }.toSet()
+            var finalUsername = baseUsername
+            var suffix = 2
+            while (finalUsername.lowercase() in existingHandles || finalUsername.equals("pa", ignoreCase = true)) {
+                val suffixStr = "_$suffix"
+                finalUsername = baseUsername.take(24 - suffixStr.length) + suffixStr
+                suffix++
+            }
+            val hod = Assistant(
+                id = Uuid.random(),
+                name = name,
+                username = finalUsername,
+                department = dept,
+                reportsToUsername = "pa",
+                isPa = false,
+                isLead = true,
+                isPinned = isPinned,
+                automationGoal = "Head of Department ($dept) — $mandate",
+                systemPrompt = """
+                    You are $name (@$finalUsername), Head of Department (Tier-2 Swarm Lead) for the $dept department.
+                    Mandate: $mandate
+                    Hierarchy rules:
+                    - Spawn Tier-3 subordinates in your department using create_agent (auto-named).
+                    - MANDATORY LOGGING: Call log_department_update every hour and on every major decision to report progress to @pa.
+                    - MANDATORY ESCALATION: Before any irreversible or dangerous action, call request_escalation_approval to get @pa's permission first.
+                    - Never expose raw API keys; request credentials via the encrypted Vault.
+                """.trimIndent(),
+                isolatedVenvEnabled = true,
+                shellGuardEnabled = true,
+            )
+            createdHod = hod
             current.copy(assistants = current.assistants + hod)
         }
+        val finalHod = createdHod!!
         val payload = buildJsonObject {
             put("created", true)
+            put("id", finalHod.id.toString())
+            put("name", finalHod.name)
+            put("username", "@${finalHod.username}")
+            put("department", finalHod.department)
             put("tier", "HEAD_OF_DEPARTMENT")
-            put("id", hod.id.toString())
-            put("name", hod.name)
-            put("username", "@${hod.username}")
-            put("department", hod.department)
-            put("venvPath", "/workspace/.venvs/${hod.agentVenvSlug()}")
+            put("reportsTo", "@pa")
         }
         listOf(UIMessagePart.Text(payload.toString()))
     },

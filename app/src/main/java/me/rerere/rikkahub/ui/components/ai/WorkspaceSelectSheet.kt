@@ -33,6 +33,7 @@ import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.db.entity.WorkspaceEntity
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.ui.pages.extensions.workspace.statusLabel
+import me.rerere.rikkahub.ui.theme.LocalDarkMode
 
 @Composable
 internal fun WorkspaceSelectSheet(
@@ -150,7 +151,7 @@ private fun WorkspaceSelectRow(
         } else null,
         colors = ListItemDefaults.colors(
             containerColor = if (selected) {
-                MaterialTheme.colorScheme.surfaceContainerHigh
+                if (LocalDarkMode.current) Color(0xFF141416) else MaterialTheme.colorScheme.surfaceContainerHigh
             } else {
                 Color.Transparent
             }

@@ -60,6 +60,8 @@ import me.rerere.rikkahub.ui.components.ui.CardGroup
 import me.rerere.rikkahub.ui.components.ui.CardGroupIcon
 import org.koin.compose.koinInject
 import java.io.IOException
+import androidx.compose.ui.graphics.Color
+import me.rerere.rikkahub.ui.theme.LocalDarkMode
 
 private const val TAG = "BackgroundTasksSheet"
 
@@ -241,7 +243,7 @@ private fun TaskStatusIcon(task: BackgroundShellTask) {
             Triple(HugeIcons.ComputerTerminal01, colors.primaryContainer, colors.onPrimaryContainer)
 
         task.status == BackgroundShellStatus.KILLED ->
-            Triple(HugeIcons.Cancel01, colors.surfaceContainerHighest, colors.onSurfaceVariant)
+            Triple(HugeIcons.Cancel01, if (LocalDarkMode.current) Color(0xFF141416) else colors.surfaceContainerHighest, colors.onSurfaceVariant)
 
         task.exitCode == 0 ->
             Triple(HugeIcons.Tick01, colors.secondaryContainer, colors.onSecondaryContainer)
@@ -286,7 +288,7 @@ fun BackgroundTaskLog(
     Surface(
         modifier = modifier,
         shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = if (LocalDarkMode.current) Color(0xFF141416) else MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         // 倒序滚动让视图停在底部，新输出进来时自动跟随
         Box(

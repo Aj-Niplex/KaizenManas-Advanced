@@ -117,6 +117,7 @@ import org.koin.androidx.compose.koinViewModel
 import sh.calvin.reorderable.ReorderableColumn
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
+import me.rerere.rikkahub.ui.theme.LocalDarkMode
 
 private enum class PromptTab(
     override val icon: ImageVector,
@@ -324,7 +325,7 @@ private fun ModeInjectionCard(
                 containerColor = if (injection.enabled) {
                     MaterialTheme.colorScheme.primaryContainer
                 } else {
-                    MaterialTheme.colorScheme.surfaceContainerHighest
+                    if (LocalDarkMode.current) Color(0xFF141416) else MaterialTheme.colorScheme.surfaceContainerHighest
                 },
                 contentColor = if (injection.enabled) {
                     MaterialTheme.colorScheme.onPrimaryContainer
@@ -565,7 +566,7 @@ private fun getPositionLabel(position: InjectionPosition): String = when (positi
 private fun InjectionRoleSelector(
     role: MessageRole,
     onSelect: (MessageRole) -> Unit,
-    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    containerColor: Color = if (LocalDarkMode.current) Color(0xFF141416) else MaterialTheme.colorScheme.surfaceContainerHigh,
 ) {
     ConnectedChoiceButtons(
         options = listOf(MessageRole.USER, MessageRole.ASSISTANT),
@@ -729,7 +730,7 @@ private fun LorebookCard(
                 containerColor = if (book.enabled) {
                     MaterialTheme.colorScheme.tertiaryContainer
                 } else {
-                    MaterialTheme.colorScheme.surfaceContainerHighest
+                    if (LocalDarkMode.current) Color(0xFF141416) else MaterialTheme.colorScheme.surfaceContainerHighest
                 },
                 contentColor = if (book.enabled) {
                     MaterialTheme.colorScheme.onTertiaryContainer
@@ -974,7 +975,7 @@ private fun RegexInjectionEntryCard(
         onClick = onEdit,
         modifier = modifier.fillMaxWidth(),
         shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = if (LocalDarkMode.current) Color(0xFF141416) else MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Row(
             modifier = Modifier

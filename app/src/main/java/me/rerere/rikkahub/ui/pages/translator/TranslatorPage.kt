@@ -90,6 +90,7 @@ import me.rerere.rikkahub.ui.theme.CustomColors
 import me.rerere.rikkahub.utils.getText
 import org.koin.androidx.compose.koinViewModel
 import java.util.Locale
+import me.rerere.rikkahub.ui.theme.LocalDarkMode
 
 @Composable
 fun TranslatorPage(vm: TranslatorVM = koinViewModel()) {
@@ -261,7 +262,7 @@ private fun InputCard(
 ) {
     Surface(
         shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = if (LocalDarkMode.current) Color(0xFF141416) else MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.animateContentSize()) {
@@ -322,7 +323,7 @@ private fun ResultCard(
 ) {
     val hasResult = text.isNotBlank()
     val containerColor by animateColorAsState(
-        if (hasResult) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow
+        if (hasResult) MaterialTheme.colorScheme.secondaryContainer else if (LocalDarkMode.current) Color(0xFF141416) else MaterialTheme.colorScheme.surfaceContainerLow
     )
 
     Surface(
