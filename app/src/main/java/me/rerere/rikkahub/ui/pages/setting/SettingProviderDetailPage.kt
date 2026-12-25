@@ -151,6 +151,8 @@ import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
+import androidx.compose.ui.graphics.Color
+import me.rerere.rikkahub.ui.theme.LocalDarkMode
 
 private enum class ProviderDetailTab(
     override val icon: ImageVector,
@@ -1011,7 +1013,7 @@ private fun ModelPicker(
                     itemsIndexed(filteredModels) { index, it ->
                         Surface(
                             shape = cardGroupItemShape(index, filteredModels.size),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            color = if (LocalDarkMode.current) Color(0xFF141416) else MaterialTheme.colorScheme.surfaceContainerHigh,
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -1483,7 +1485,7 @@ private fun BuiltInToolsSettings(
         )
 
         // 弹窗底色和 CardGroup 默认的底色太接近，换一个深一档的
-        val itemColors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
+        val itemColors = ListItemDefaults.colors(containerColor = if (LocalDarkMode.current) Color(0xFF141416) else MaterialTheme.colorScheme.surfaceContainerHigh)
         CardGroup {
             availableTools.fastForEach { (tool, info) ->
                 val (title, description) = info
@@ -1530,7 +1532,7 @@ private fun ProviderOverrideSettings(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                color = if (LocalDarkMode.current) Color(0xFF141416) else MaterialTheme.colorScheme.surfaceContainerHigh,
             ) {
                 Column(
                     modifier = Modifier

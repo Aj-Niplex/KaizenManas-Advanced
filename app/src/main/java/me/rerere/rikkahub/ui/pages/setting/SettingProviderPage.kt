@@ -101,6 +101,7 @@ import me.rerere.ui.components.RikkaConfirmDialog
 import org.koin.androidx.compose.koinViewModel
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
+import me.rerere.rikkahub.ui.theme.LocalDarkMode
 
 @Composable
 fun SettingProviderPage(vm: SettingVM = koinViewModel()) {
@@ -330,7 +331,7 @@ private fun RecommendProviderItem(
 ) {
     Surface(
         shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = if (LocalDarkMode.current) Color(0xFF141416) else MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Row(
             modifier = Modifier
@@ -619,7 +620,7 @@ private fun AddButton(onAdd: (ProviderSetting) -> Unit) {
                                 onAdd(template.copyProvider(Uuid.random()))
                             },
                             shape = cardGroupItemShape(index, templates.size),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            color = if (LocalDarkMode.current) Color(0xFF141416) else MaterialTheme.colorScheme.surfaceContainerHigh,
                         ) {
                             Row(
                                 modifier = Modifier

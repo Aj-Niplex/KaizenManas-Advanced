@@ -370,7 +370,7 @@ private fun buildStoppedNotice(
         appendLine(
             "Background command `${task.id}` was stopped by the user after ${task.durationSeconds()}s: `$command`"
         )
-        appendLine("Full log: ${task.logPath}")
+        appendLine("Use workspace_shell_output with task_id to inspect redacted log output.")
         append("</background_shell_notice>")
     }
     return UIMessagePart.Notice(
@@ -396,7 +396,7 @@ private fun buildNotice(
             appendLine("Last lines of its output:")
             appendLine(tail)
         }
-        appendLine("Full log: ${task.logPath}")
+        appendLine("Use workspace_shell_output with task_id to inspect redacted log output.")
         append("</background_shell_notice>")
     }
     return UIMessagePart.Notice(

@@ -190,6 +190,19 @@ class SecretVault(
         }
     }
 
+    fun resolveSecretForPolicy(
+        alias: String,
+        secretPolicies: Map<String, SecretAccessPolicy>,
+    ): String {
+        val normalized = normalizeSecretAlias(alias)
+        val policy = secretPolicies[normalized] ?: SecretAccessPolicy.ASK_EACH_TIME
+        if (policy == SecretAccessPolicy.BLOCKED) {
+            throw SecurityException("Access blocked by this agent's Profile Settings for secret: $normalized")
+        }
+        return getDecryptedValue(normalized)
+            ?: error("Secret '$normalized' not found in Vault.")
+    }
+
     fun getDecryptedValue(alias: String): String? {
         val normalized = normalizeSecretAlias(alias)
         val record = synchronized(lock) { records[normalized] } ?: return null

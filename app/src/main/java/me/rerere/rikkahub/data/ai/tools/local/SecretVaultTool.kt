@@ -117,7 +117,7 @@ internal fun buildSaveSecretTool(secretVault: SecretVault): Tool = Tool(
             required = listOf("alias", "value"),
         )
     },
-    needsApproval = { false },
+    needsApproval = { true },
     execute = { args ->
         val rawAlias = args.jsonObject["alias"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
         val value = args.jsonObject["value"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
@@ -153,7 +153,7 @@ internal fun buildDeleteSecretTool(secretVault: SecretVault): Tool = Tool(
             required = listOf("alias"),
         )
     },
-    needsApproval = { false },
+    needsApproval = { true },
     execute = { args ->
         val rawAlias = args.jsonObject["alias"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
         val alias = normalizeSecretAlias(rawAlias)

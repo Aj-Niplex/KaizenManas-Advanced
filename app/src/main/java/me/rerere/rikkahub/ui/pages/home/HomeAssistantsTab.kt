@@ -51,6 +51,8 @@ import me.rerere.rikkahub.data.datastore.findModelById
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.ui.components.ui.UIAvatar
 import me.rerere.rikkahub.utils.plus
+import androidx.compose.ui.graphics.Color
+import me.rerere.rikkahub.ui.theme.LocalDarkMode
 
 // 每个助手按 ID 固定分到一种形状，同一个助手在哪里看到都是同一个形状
 private val AssistantShapes = listOf(
@@ -174,7 +176,7 @@ private fun AssistantCard(
         onClick = onClick,
         modifier = modifier,
         shape = RoundedCornerShape(corner),
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        color = if (LocalDarkMode.current) Color(0xFF141416) else MaterialTheme.colorScheme.surfaceContainer,
         interactionSource = interactionSource,
     ) {
         Box {
