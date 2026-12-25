@@ -83,9 +83,46 @@ class WorkspaceManager(
         return if (isCustomAbsoluteRoot(root)) File(root) else File(File(baseDir, root), FILES_DIR)
     }
 
-    fun linuxDir(root: String): File {
+    fun sharedLinuxDir(): File = File(baseDir, SHARED_LINUX_DIR)
+
+    fun hasSharedRootfs(): Boolean = isUsableRootfs(sharedLinuxDir())
+
+    fun legacyLinuxDir(root: String): File {
         requireValidRoot(root)
         return if (isCustomAbsoluteRoot(root)) File(customMetaDir(root), LINUX_DIR) else File(File(baseDir, root), LINUX_DIR)
+    }
+
+    /**
+     * All local workspaces share a single global Linux rootfs ([sharedLinuxDir]) so packages are
+     * downloaded and stored once while each workspace keeps its own isolated `/workspace` filesDir.
+     * Falls back to an existing per-workspace [legacyLinuxDir] if present before migration.
+     */
+    fun linuxDir(root: String): File {
+        requireValidRoot(root)
+        val shared = sharedLinuxDir()
+        if (isUsableRootfs(shared)) return shared
+        val legacy = legacyLinuxDir(root)
+        if (isUsableRootfs(legacy)) return legacy
+        return shared
+    }
+
+    /**
+     * Promotes the first usable per-workspace legacy rootfs into [sharedLinuxDir] so existing
+     * installations immediately become shared across all workspaces without re-downloading.
+     */
+    fun migrateLegacyRootfsIfNeeded(roots: Collection<String>): Boolean {
+        val shared = sharedLinuxDir()
+        if (isUsableRootfs(shared)) return false
+        for (root in roots) {
+            val legacy = runCatching { legacyLinuxDir(root) }.getOrNull() ?: continue
+            if (isUsableRootfs(legacy)) {
+                if (shared.exists()) shared.deleteRecursively()
+                if (legacy.renameTo(shared)) {
+                    return true
+                }
+            }
+        }
+        return false
     }
 
     fun tempDir(root: String): File {
@@ -382,21 +419,31 @@ class WorkspaceManager(
     }
 
     fun cleanupAllTempDirs() {
+        // Shared Rootfs /tmp and /var/tmp
+        val shared = sharedLinuxDir()
+        if (shared.isDirectory) {
+            File(shared, "tmp").let { if (it.exists()) it.deleteRecursively() }
+            File(shared, "var/tmp").let { if (it.exists()) it.deleteRecursively() }
+        }
         val roots = baseDir.listFiles()?.filter { it.isDirectory } ?: return
         for (dir in roots) {
             val root = dir.name
-            if (!root.matches(ROOT_NAME_REGEX)) continue
+            if (root == SHARED_LINUX_DIR || !root.matches(ROOT_NAME_REGEX)) continue
             // PRoot temp files
             tempDir(root).let { if (it.exists()) it.deleteRecursively() }
-            // Rootfs /tmp and /var/tmp
-            File(linuxDir(root), "tmp").let { if (it.exists()) it.deleteRecursively() }
-            File(linuxDir(root), "var/tmp").let { if (it.exists()) it.deleteRecursively() }
+            // Legacy per-workspace Rootfs /tmp and /var/tmp if still present
+            val legacy = File(dir, LINUX_DIR)
+            if (legacy.isDirectory) {
+                File(legacy, "tmp").let { if (it.exists()) it.deleteRecursively() }
+                File(legacy, "var/tmp").let { if (it.exists()) it.deleteRecursively() }
+            }
         }
     }
 
     companion object {
         private const val FILES_DIR = "files"
         private const val LINUX_DIR = "linux"
+        private const val SHARED_LINUX_DIR = "_shared_linux"
         private const val TEMP_DIR = "tmp"
         const val DEFAULT_COMMAND_TIMEOUT_MS = 30_000L
 
