@@ -340,7 +340,6 @@ fun ChatInput(
 
                                 // Auto Mode quick toggle (skip approval popups for routine edits & commands)
                                 AutoModeQuickPill()
-                                HiddenCloudQuickPill()
                                 if (loading) {
                                     CuteAgentAvatar(isWorking = true, size = 28.dp)
                                 }
