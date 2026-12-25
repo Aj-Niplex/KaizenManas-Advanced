@@ -13,6 +13,19 @@ import me.rerere.rikkahub.utils.SimpleCache
 import java.util.concurrent.TimeUnit
 import kotlin.uuid.Uuid
 
+
+val DEFAULT_BUILTIN_SKILLS: Set<String> = setOf(
+    "workspace-terminal",
+    "secret-vault-and-api",
+    "kaizen-org-hierarchy",
+    "obsidian-vault",
+    "web-research-and-memory",
+    "media-charts-and-device",
+    "youtube-and-github-workflows",
+    "browser-automation",
+    "skill-creator",
+)
+
 @Serializable
 data class Assistant(
     val id: Uuid = Uuid.random(),
@@ -48,7 +61,7 @@ data class Assistant(
     val useGradientBackground: Boolean = false, // 开启后聊天页使用动态渐变背景
     val modeInjectionIds: Set<Uuid> = emptySet(), // 关联的模式注入 ID
     val lorebookIds: Set<Uuid> = emptySet(), // 关联的 Lorebook ID
-    val enabledSkills: Set<String> = setOf("workspace-terminal"), // 启用的 skill 名称列表
+    val enabledSkills: Set<String> = DEFAULT_BUILTIN_SKILLS, // 启用的 skill 名称列表
     val enableTimeReminder: Boolean = false, // 时间间隔提醒注入
     val timeReminderIntervalMinutes: Int = 60, // 时间提醒间隔（分钟，至少 1 分钟）
     val allowConversationSystemPrompt: Boolean = false, // 允许对话单独重写 system prompt
