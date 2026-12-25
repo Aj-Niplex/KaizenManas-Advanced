@@ -1,5 +1,15 @@
 package me.rerere.rikkahub.ui.components.ai
 
+import me.rerere.rikkahub.ui.components.ui.CuteAgentAvatar
+
+import kotlinx.coroutines.launch
+
+import androidx.compose.runtime.rememberCoroutineScope
+
+import androidx.compose.foundation.background
+
+import android.app.ActivityManager
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -326,6 +336,13 @@ fun ChatInput(
                                         },
                                         onlyIcon = true,
                                     )
+                                }
+
+                                // Auto Mode quick toggle (skip approval popups for routine edits & commands)
+                                AutoModeQuickPill()
+                                HiddenCloudQuickPill()
+                                if (loading) {
+                                    CuteAgentAvatar(isWorking = true, size = 28.dp)
                                 }
                             }
 
@@ -987,6 +1004,123 @@ private fun FullScreenEditor(
                     )
                 }
             }
+        }
+    }
+}
+
+
+@Composable
+private fun AutoModeQuickPill() {
+    val settings = me.rerere.rikkahub.ui.context.LocalSettings.current
+    val settingsStore = org.koin.compose.koinInject<me.rerere.rikkahub.data.datastore.SettingsStore>()
+    val scope = rememberCoroutineScope()
+    val enabled = settings.autoApproveTools
+
+    Surface(
+        onClick = {
+            scope.launch {
+                settingsStore.update { it.copy(autoApproveTools = !it.autoApproveTools) }
+            }
+        },
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+        color = if (enabled) Color(0xFF163322) else Color(0xFF1C1C20),
+        border = androidx.compose.foundation.BorderStroke(
+            width = 1.dp,
+            color = if (enabled) Color(0xFF2F7D4E) else Color(0xFF2C2C32),
+        ),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(6.dp)
+                    .background(
+                        color = if (enabled) Color(0xFF4ADE80) else Color(0xFF6E6E78),
+                        shape = androidx.compose.foundation.shape.CircleShape,
+                    )
+            )
+            Text(
+                text = "Auto",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (enabled) Color(0xFFD8FFE6) else Color(0xFFA0A0AA),
+            )
+        }
+    }
+}
+
+
+@Composable
+private fun HiddenCloudQuickPill() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val settings = me.rerere.rikkahub.ui.context.LocalSettings.current
+    val settingsStore = org.koin.compose.koinInject<me.rerere.rikkahub.data.datastore.SettingsStore>()
+    val toaster = me.rerere.rikkahub.ui.context.LocalToaster.current
+    val scope = rememberCoroutineScope()
+    val enabled = settings.hiddenCloudMode
+
+    Surface(
+        onClick = {
+            val memInfo = ActivityManager.MemoryInfo()
+            (context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as? ActivityManager)
+                ?.getMemoryInfo(memInfo)
+            val totalGb = memInfo.totalMem / (1024.0 * 1024.0 * 1024.0)
+            val cores = Runtime.getRuntime().availableProcessors()
+            val next = !enabled
+            scope.launch {
+                settingsStore.update {
+                    it.copy(
+                        hiddenCloudMode = next,
+                        displaySetting = if (next) {
+                            it.displaySetting.copy(
+                                enableNotificationOnMessageGeneration = true,
+                                enableLiveUpdateNotification = true,
+                            )
+                        } else {
+                            it.displaySetting
+                        },
+                    )
+                }
+            }
+            if (next) {
+                val specNote = "%.1f GB RAM · %d cores".format(totalGb, cores)
+                val msg = if (totalGb >= 4.0) {
+                    "HiddenCloud ON ($specNote) — AI continues in background while you use other apps"
+                } else {
+                    "HiddenCloud ON ($specNote — low RAM device; Android may pause heavy tasks)"
+                }
+                toaster.show(message = msg)
+            } else {
+                toaster.show(message = "HiddenCloud OFF")
+            }
+        },
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+        color = if (enabled) Color(0xFF13293D) else Color(0xFF1C1C20),
+        border = androidx.compose.foundation.BorderStroke(
+            width = 1.dp,
+            color = if (enabled) Color(0xFF38BDF8) else Color(0xFF2C2C32),
+        ),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(6.dp)
+                    .background(
+                        color = if (enabled) Color(0xFF7DD3FC) else Color(0xFF6E6E78),
+                        shape = androidx.compose.foundation.shape.CircleShape,
+                    )
+            )
+            Text(
+                text = "Cloud",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (enabled) Color(0xFFE0F2FE) else Color(0xFFA0A0AA),
+            )
         }
     }
 }
