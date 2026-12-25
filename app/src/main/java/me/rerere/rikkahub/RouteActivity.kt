@@ -1,4 +1,6 @@
 package me.rerere.rikkahub
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.collectAsState
 
 import android.annotation.SuppressLint
 import android.content.Context
@@ -73,6 +75,7 @@ import me.rerere.rikkahub.data.event.AppEventBus
 import me.rerere.rikkahub.data.repository.MediaCreationRepository
 import me.rerere.rikkahub.service.MediaCreationForegroundService
 import me.rerere.rikkahub.ui.activity.SafeModeActivity
+import me.rerere.rikkahub.ui.components.ui.AgentCursorOverlay
 import me.rerere.rikkahub.ui.components.ui.TTSController
 import me.rerere.rikkahub.ui.context.LocalASRState
 import me.rerere.rikkahub.ui.context.LocalNavController
@@ -653,6 +656,8 @@ class RouteActivity : ComponentActivity() {
                         }
                     )
                     TTSController(modifier = Modifier.matchParentSize())
+                    AgentCursorOverlay(modifier = Modifier.matchParentSize())
+                    KaizenUpdateWindowHost()
 
                     AnimatedVisibility(
                         visible = migrationState is MigrationState.Migrating,
@@ -887,4 +892,68 @@ sealed interface Screen : NavKey {
 
     @Serializable
     data object Stats : Screen
+}
+
+
+@androidx.compose.runtime.Composable
+private fun KaizenUpdateWindowHost() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val okHttpClient = org.koin.compose.koinInject<okhttp3.OkHttpClient>()
+    val status by me.rerere.rikkahub.service.KaizenUpdateWindowManager.status.collectAsState()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var dismissedVersion by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+
+    androidx.compose.runtime.LaunchedEffect(okHttpClient) {
+        while (true) {
+            me.rerere.rikkahub.service.KaizenUpdateWindowManager.checkForUpdate(okHttpClient)
+            kotlinx.coroutines.delay(15L * 60L * 1000L)
+        }
+    }
+
+    // Rule: if no update exists, show NOTHING. Show maintenance popup during 11:55-12:05 AM/PM IST when an update is available.
+    if (status.hasUpdate && status.inMaintenanceWindow && dismissedVersion != status.latestVersion) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { dismissedVersion = status.latestVersion },
+            containerColor = androidx.compose.ui.graphics.Color(0xFF141416),
+            titleContentColor = androidx.compose.ui.graphics.Color(0xFFF5F5F7),
+            textContentColor = androidx.compose.ui.graphics.Color(0xFFD1D1D6),
+            title = {
+                androidx.compose.material3.Text("Scheduled Update (${status.latestVersion ?: "New"})")
+            },
+            text = {
+                androidx.compose.material3.Text(
+                    buildString {
+                        append("An update is ready during the scheduled IST window. ")
+                        append("Please stop and come back after ${status.resumeLabelIst}. ")
+                        append("All chats and agent checkpoints are safely saved.")
+                        if (status.isDownloading) {
+                            append("\n\nDownloading update: ${status.downloadProgress}%")
+                        }
+                    }
+                )
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(
+                    enabled = !status.isDownloading && !status.apkDownloadUrl.isNullOrBlank(),
+                    onClick = {
+                        scope.launch {
+                            me.rerere.rikkahub.service.KaizenUpdateWindowManager.downloadAndTriggerInstall(
+                                context = context,
+                                okHttpClient = okHttpClient,
+                            )
+                        }
+                    },
+                ) {
+                    androidx.compose.material3.Text(if (status.isDownloading) "Downloading..." else "Install Update")
+                }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(
+                    onClick = { dismissedVersion = status.latestVersion }
+                ) {
+                    androidx.compose.material3.Text("Later")
+                }
+            },
+        )
+    }
 }
