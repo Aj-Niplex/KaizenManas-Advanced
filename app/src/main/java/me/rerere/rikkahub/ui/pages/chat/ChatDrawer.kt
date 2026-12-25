@@ -19,7 +19,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ContainedLoadingIndicator
+import me.rerere.rikkahub.ui.components.ui.AgentAvatarState
+import me.rerere.rikkahub.ui.components.ui.CuteAgentAvatar
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -847,7 +848,7 @@ private fun MemoryDreamingEntry(onClick: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            ContainedLoadingIndicator(modifier = Modifier.size(18.dp))
+            CuteAgentAvatar(state = AgentAvatarState.THINKING, size = 22.dp)
             Text(
                 text = stringResource(R.string.memory_dreaming),
                 style = MaterialTheme.typography.bodyMedium,
