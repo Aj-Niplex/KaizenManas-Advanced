@@ -79,16 +79,8 @@ fun ColumnScope.ChatMessageActionButtons(
 ) {
     val context = LocalContext.current
     val settings = LocalSettings.current
-    var isPendingDelete by remember { mutableStateOf(false) }
     var showTranslateDialog by remember { mutableStateOf(false) }
     var showRegenerateConfirm by remember { mutableStateOf(false) }
-
-    LaunchedEffect(isPendingDelete) {
-        if (isPendingDelete) {
-            delay(3000) // 3秒后自动取消
-            isPendingDelete = false
-        }
-    }
 
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -115,11 +107,13 @@ fun ColumnScope.ChatMessageActionButtons(
         if (message.role == MessageRole.ASSISTANT) {
             val tts = LocalTTSState.current
             val isSpeaking by tts.isSpeaking.collectAsState()
+            val speakingMessageId by tts.speakingMessageId.collectAsState()
             val isAvailable by tts.isAvailable.collectAsState()
-            // 朗读中换成带底色的方角按钮
+            val isThisMessageSpeaking = isSpeaking && (speakingMessageId == null || speakingMessageId == message.id.toString())
+            // Scope speaking highlight per-message
             CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
                 IconToggleButton(
-                    checked = isSpeaking,
+                    checked = isThisMessageSpeaking,
                     onCheckedChange = { speak ->
                         if (speak) {
                             val text = message.toText()
@@ -130,7 +124,7 @@ fun ColumnScope.ChatMessageActionButtons(
                             if (settings.displaySetting.ttsOnlyReadOutsideBrackets) {
                                 textToSpeak = textToSpeak.removeBracketedContent() ?: textToSpeak
                             }
-                            tts.speak(textToSpeak)
+                            tts.speak(textToSpeak, messageId = message.id.toString())
                         } else {
                             tts.stop()
                         }
@@ -145,7 +139,7 @@ fun ColumnScope.ChatMessageActionButtons(
                     ),
                 ) {
                     Icon(
-                        imageVector = if (isSpeaking) HugeIcons.StopCircle else HugeIcons.VolumeHigh,
+                        imageVector = if (isThisMessageSpeaking) HugeIcons.StopCircle else HugeIcons.VolumeHigh,
                         contentDescription = stringResource(R.string.tts),
                         modifier = Modifier.size(ActionIconSize),
                     )
