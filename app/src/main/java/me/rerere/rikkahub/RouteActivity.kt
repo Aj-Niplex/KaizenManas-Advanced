@@ -124,6 +124,7 @@ import me.rerere.rikkahub.ui.pages.home.HomePage
 import me.rerere.rikkahub.ui.pages.home.homePaneDirective
 import me.rerere.rikkahub.ui.pages.home.ProfilePage
 import me.rerere.rikkahub.ui.pages.setting.SettingAboutPage
+import me.rerere.rikkahub.ui.pages.setting.SettingAutomationPage
 import me.rerere.rikkahub.ui.pages.setting.SettingPreferencesPage
 import me.rerere.rikkahub.ui.pages.setting.SettingPreferencesThemePage
 import me.rerere.rikkahub.ui.pages.setting.SettingPreferencesNotificationPage
@@ -594,6 +595,10 @@ class RouteActivity : ComponentActivity() {
                                 SettingWebPage()
                             }
 
+                            entry<Screen.SettingAutomation> {
+                                SettingAutomationPage()
+                            }
+
                             entry<Screen.Debug> {
                                 DebugPage()
                             }
@@ -824,6 +829,9 @@ sealed interface Screen : NavKey {
 
     @Serializable
     data object SettingSpeech : Screen
+
+    @Serializable
+    data object SettingAutomation : Screen
 
     @Serializable
     data object SettingMedia : Screen
