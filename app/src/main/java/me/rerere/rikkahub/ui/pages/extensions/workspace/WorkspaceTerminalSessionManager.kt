@@ -106,6 +106,16 @@ class WorkspaceTerminalSessionManager internal constructor(
         }
     }
 
+    /**
+     * Stops all active terminal sessions across every workspace before the shared rootfs is replaced.
+     */
+    internal suspend fun closeAllWorkspaces() = withContext(Dispatchers.Main.immediate) {
+        val roots = (workspaceStates.value.keys + creationJobs.keys).toSet()
+        for (root in roots) {
+            closeWorkspace(root)
+        }
+    }
+
     private fun launchCreateTab(workspace: WorkspaceEntity, onlyIfEmpty: Boolean) {
         val root = workspace.root
         if (root in creationJobs) return
