@@ -31,6 +31,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.takeOrElse
+import me.rerere.rikkahub.ui.theme.KawaiiAmoledTokens
+import me.rerere.rikkahub.ui.theme.LocalDarkMode
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -109,29 +111,44 @@ object MaterialMarkdownDefaults {
     fun theme(textStyle: TextStyle = LocalTextStyle.current): MarkdownTheme {
         val fontSize = LocalTextStyle.current.merge(textStyle).fontSize
         val colorScheme = MaterialTheme.colorScheme
-        return remember(fontSize, colorScheme) {
+        val isDark = LocalDarkMode.current
+        return remember(fontSize, colorScheme, isDark) {
+            val headingPalette = listOf(
+                KawaiiAmoledTokens.SakuraPink,
+                KawaiiAmoledTokens.LavenderMist,
+                KawaiiAmoledTokens.SkyCloud,
+                KawaiiAmoledTokens.MintMacaron,
+                KawaiiAmoledTokens.PeachButter,
+                KawaiiAmoledTokens.TextSecondary,
+            )
             MarkdownTheme(
-                headings = HeadingScales.map { scale ->
+                headings = HeadingScales.mapIndexed { idx, scale ->
+                    val hColor = if (isDark) headingPalette[idx.coerceIn(0, headingPalette.lastIndex)] else colorScheme.onSurface
                     if (fontSize.isSp) {
                         TextStyle(
+                            color = hColor,
                             fontWeight = FontWeight.Bold,
                             fontSize = fontSize * scale,
                             lineHeight = fontSize * (scale * 1.25f),
                         )
                     } else {
-                        TextStyle(fontWeight = FontWeight.Bold)
+                        TextStyle(color = hColor, fontWeight = FontWeight.Bold)
                     }
                 },
-                link = SpanStyle(color = colorScheme.primary, textDecoration = TextDecoration.Underline),
+                link = SpanStyle(
+                    color = if (isDark) KawaiiAmoledTokens.LavenderMist else colorScheme.primary,
+                    textDecoration = TextDecoration.Underline,
+                ),
                 inlineCode = SpanStyle(
-                    color = colorScheme.primary,
+                    color = if (isDark) KawaiiAmoledTokens.SkyCloud else colorScheme.primary,
+                    background = if (isDark) KawaiiAmoledTokens.SkyCloud.copy(alpha = 0.14f) else colorScheme.primaryContainer.copy(alpha = 0.35f),
                     fontFamily = FontFamily.Monospace,
                     fontSize = 0.9.em,
                 ),
                 blockSpacing = 12.dp,
-                markerColor = colorScheme.primary,
-                quoteColor = colorScheme.outlineVariant,
-                dividerColor = colorScheme.outlineVariant,
+                markerColor = if (isDark) KawaiiAmoledTokens.SakuraPink else colorScheme.primary,
+                quoteColor = if (isDark) KawaiiAmoledTokens.LavenderMist.copy(alpha = 0.72f) else colorScheme.outlineVariant,
+                dividerColor = if (isDark) KawaiiAmoledTokens.GlassDivider else colorScheme.outlineVariant,
             )
         }
     }
