@@ -31,8 +31,15 @@ internal fun Settings.withBuiltInDefaults(): Settings {
             else -> provider
         }
     }.toMutableList()
-    // 内置助手可以删除，只在一个都不剩时补回，不按 id 逐个补齐
-    val assistants = this.assistants.ifEmpty { DEFAULT_ASSISTANTS }
+    // Auto-seed expanded 10+ built-in subagent roster on upgrade if user has legacy <= 4 agents
+    val assistants = if (this.assistants.isEmpty()) {
+        DEFAULT_ASSISTANTS
+    } else if (this.assistants.size <= 4) {
+        val existingIds = this.assistants.map { it.id }.toSet()
+        this.assistants + DEFAULT_ASSISTANTS.filter { it.id !in existingIds }
+    } else {
+        this.assistants
+    }
     val ttsProviders = this.ttsProviders.ifEmpty { DEFAULT_TTS_PROVIDERS }.toMutableList()
     DEFAULT_TTS_PROVIDERS.forEach { defaultTTSProvider ->
         if (ttsProviders.none { provider -> provider.id == defaultTTSProvider.id }) {
