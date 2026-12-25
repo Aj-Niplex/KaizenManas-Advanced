@@ -12,7 +12,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import me.rerere.tts.model.PlaybackState
 import me.rerere.rikkahub.data.datastore.SettingsStore
@@ -89,11 +91,17 @@ interface CustomTtsState {
     /** Unified playback state (status, position, duration, speed, etc.) */
     val playbackState: StateFlow<PlaybackState>
 
+    /** Optional message ID currently being spoken for per-message highlight & stop scoping */
+    val speakingMessageId: StateFlow<String?>
+
+    /** Spoken text chunks for live caption / spoken-text highlighting */
+    val spokenChunks: StateFlow<List<String>>
+
     /**
      * Speaks the given text using the selected TTS provider.
      * Long texts will be automatically chunked and queued.
      */
-    fun speak(text: String, flushCalled: Boolean = true)
+    fun speak(text: String, flushCalled: Boolean = true, messageId: String? = null)
 
     /** Stops the current speech and clears the queue. */
     fun stop()
@@ -141,16 +149,29 @@ private class CustomTtsStateImpl(
     override val totalChunks: StateFlow<Int> get() = controller.totalChunks
     override val playbackState: StateFlow<PlaybackState> get() = controller.playbackState
 
+    private val _speakingMessageId = MutableStateFlow<String?>(null)
+    override val speakingMessageId: StateFlow<String?> = _speakingMessageId.asStateFlow()
+
+    private val _spokenChunks = MutableStateFlow<List<String>>(emptyList())
+    override val spokenChunks: StateFlow<List<String>> = _spokenChunks.asStateFlow()
+
     fun updateProvider(provider: TTSProviderSetting?) {
         controller.setProvider(provider)
     }
 
-    override fun speak(text: String, flushCalled: Boolean) {
+    override fun speak(text: String, flushCalled: Boolean, messageId: String?) {
         val processed = text.stripMarkdown()
+        _speakingMessageId.value = messageId
+        _spokenChunks.value = processed
+            .split(Regex("(?<=[.!?\\n])\\s+"))
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
         controller.speak(processed, flushCalled)
     }
 
     override fun stop() {
+        _speakingMessageId.value = null
+        _spokenChunks.value = emptyList()
         controller.stop()
     }
 
