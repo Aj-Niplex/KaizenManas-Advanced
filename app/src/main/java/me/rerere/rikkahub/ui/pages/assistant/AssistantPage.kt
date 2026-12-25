@@ -63,7 +63,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.Screen
 import me.rerere.rikkahub.data.datastore.Settings
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.text.font.FontWeight
 import me.rerere.rikkahub.data.model.Assistant
+import me.rerere.rikkahub.data.model.resolvedUsername
+import me.rerere.rikkahub.ui.components.ui.CuteAgentAvatar
 import me.rerere.rikkahub.data.model.MemoryFile
 import me.rerere.rikkahub.ui.components.nav.BackButton
 import me.rerere.rikkahub.ui.components.ui.ItemAction
@@ -137,7 +141,7 @@ fun AssistantPage(vm: AssistantVM = koinViewModel()) {
             )
         },
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        containerColor = CustomColors.topBarColors.containerColor,
+        containerColor = Color(0xFF000000),
     ) {
         Column(
             modifier = Modifier
@@ -158,33 +162,82 @@ fun AssistantPage(vm: AssistantVM = koinViewModel()) {
                 }
             }
 
-            // 搜索框
-            TextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
+            // KaizenManas Swarm Roster Header Banner
+            Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
-                placeholder = { Text(stringResource(R.string.assistant_page_search_placeholder)) },
-                leadingIcon = {
-                    Icon(HugeIcons.Search01, contentDescription = null)
-                },
-                trailingIcon = {
-                    if (searchQuery.isNotBlank()) {
-                        IconButton(onClick = { searchQuery = "" }) {
-                            Icon(HugeIcons.Cancel01, contentDescription = null)
-                        }
+                shape = RoundedCornerShape(20.dp),
+                color = Color(0xFF121216),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.09f)),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    CuteAgentAvatar(isWorking = true, size = 38.dp)
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "KaizenManas Agent Swarm",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = Color(0xFFF8F8FA),
+                        )
+                        Text(
+                            text = "${settings.assistants.size} active agents · PA + specialist subagents ready",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFF94949E),
+                        )
                     }
-                },
-                singleLine = true,
+                    Surface(
+                        shape = CircleShape,
+                        color = Color(0xFF13293D),
+                        border = BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.45f)),
+                    ) {
+                        Text(
+                            text = "${settings.assistants.size}",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = Color(0xFF38BDF8),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+            }
+
+            // Frosted glass search bar
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
                 shape = CircleShape,
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceBright,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceBright,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                ),
-            )
+                color = Color(0xFF121216),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.09f)),
+            ) {
+                TextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text(stringResource(R.string.assistant_page_search_placeholder), color = Color(0xFF8E8E93)) },
+                    leadingIcon = {
+                        Icon(HugeIcons.Search01, contentDescription = null, tint = Color(0xFF8E8E93))
+                    },
+                    trailingIcon = {
+                        if (searchQuery.isNotBlank()) {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(HugeIcons.Cancel01, contentDescription = null, tint = Color(0xFF8E8E93))
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = CircleShape,
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent,
+                    ),
+                )
+            }
 
             // 标签过滤器
             AssistantTagsFilterRow(
@@ -421,26 +474,37 @@ private fun AssistantItem(
     onCopy: () -> Unit,
     onDelete: () -> Unit,
 ) {
+    val tierLabel = when {
+        assistant.isPa -> "PA"
+        assistant.isLead -> "SUBAGENT"
+        else -> "AGENT"
+    }
+    val tierColor = when {
+        assistant.isPa -> Color(0xFFA78BFA)
+        assistant.isLead -> Color(0xFF38BDF8)
+        else -> Color(0xFF34D399)
+    }
     Card(
         modifier = modifier.fillMaxWidth(),
         onClick = onEdit,
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(22.dp),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.09f)),
         colors = CardDefaults.cardColors(
-            containerColor = CustomColors.listItemColors.containerColor
+            containerColor = Color(0xFF121216)
         )
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, top = 12.dp, end = 4.dp, bottom = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                .padding(start = 14.dp, top = 12.dp, end = 4.dp, bottom = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             UIAvatar(
                 name = assistant.name.ifBlank { stringResource(R.string.assistant_page_default_assistant) },
                 value = assistant.avatar,
                 modifier = Modifier
-                    .size(48.dp)
+                    .size(46.dp)
                     .heroAnimation("assistant_${assistant.id}")
             )
 
@@ -448,12 +512,36 @@ private fun AssistantItem(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = assistant.name.ifBlank { stringResource(R.string.assistant_page_default_assistant) },
+                        style = MaterialTheme.typography.titleMediumEmphasized.copy(fontWeight = FontWeight.SemiBold),
+                        color = Color(0xFFF8F8FA),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = tierColor.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, tierColor.copy(alpha = 0.35f)),
+                    ) {
+                        Text(
+                            text = tierLabel,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = tierColor,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp),
+                        )
+                    }
+                }
                 Text(
-                    text = assistant.name.ifBlank { stringResource(R.string.assistant_page_default_assistant) },
-                    style = MaterialTheme.typography.titleMediumEmphasized,
+                    text = "@${assistant.resolvedUsername()}" + if (assistant.department.isNotBlank()) " · ${assistant.department}" else "",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFF94949E),
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
                 )
 
                 Row(
