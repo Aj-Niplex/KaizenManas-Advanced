@@ -69,6 +69,7 @@ import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.ProviderSetting
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.ArrowLeft01
+import me.rerere.hugeicons.stroke.Book01
 import me.rerere.hugeicons.stroke.Delete01
 import me.rerere.hugeicons.stroke.LeftToRightListBullet
 import me.rerere.hugeicons.stroke.Menu03
@@ -1153,9 +1154,9 @@ private fun TopBar(
                 modifier = Modifier.padding(start = 4.dp, end = 8.dp),
             ) {
                 IconButton(
-                    onClick = onEnterClearScreen
+                    onClick = onShowOverview
                 ) {
-                    Icon(HugeIcons.LeftToRightListBullet, "Clear Screen Reading Mode")
+                    Icon(HugeIcons.LeftToRightListBullet, stringResource(R.string.chat_page_conversation_map))
                 }
                 IconButton(
                     onClick = {
@@ -1166,7 +1167,7 @@ private fun TopBar(
                 }
                 ChatPageMenu(
                     enabled = conversation.messageNodes.isNotEmpty(),
-                    onShowOverview = onShowOverview,
+                    onEnterClearScreen = onEnterClearScreen,
                     onExport = onExport,
                     onDelete = onDelete,
                 )
@@ -1215,7 +1216,7 @@ private fun TopBar(
 @Composable
 private fun ChatPageMenu(
     enabled: Boolean,
-    onShowOverview: () -> Unit,
+    onEnterClearScreen: () -> Unit,
     onExport: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -1258,11 +1259,11 @@ private fun ChatPageMenu(
         ) {
             DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = 2)) {
                 MenuItem(
-                    text = stringResource(R.string.chat_page_conversation_map),
-                    icon = HugeIcons.LeftToRightListBullet,
+                    text = "Clear screen",
+                    icon = HugeIcons.Book01,
                     index = 0,
                     count = 2,
-                    onClick = onShowOverview,
+                    onClick = onEnterClearScreen,
                 )
                 MenuItem(
                     text = stringResource(R.string.export_title),
