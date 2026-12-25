@@ -2,13 +2,14 @@ package me.rerere.rikkahub.ui.components.ui
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,22 +19,25 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemColors
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -41,17 +45,154 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastForEachIndexed
 import me.rerere.rikkahub.ui.theme.CustomColors
+import me.rerere.rikkahub.ui.theme.KawaiiAmoledTokens
+import me.rerere.rikkahub.ui.theme.LocalDarkMode
 
 private val CardGroupCorner = 22.dp
 private val CardGroupItemSpacing = 3.dp
-private val CardGroupInnerCorner = 6.dp
+private val CardGroupInnerCorner = 7.dp
+
+private fun glassBorderBrush(isDark: Boolean): Brush = if (isDark) {
+    Brush.verticalGradient(
+        colors = listOf(
+            KawaiiAmoledTokens.GlassBorderTop,
+            KawaiiAmoledTokens.GlassBorderBottom,
+        )
+    )
+} else {
+    Brush.verticalGradient(
+        colors = listOf(
+            Color.Black.copy(alpha = 0.08f),
+            Color.Black.copy(alpha = 0.03f),
+        )
+    )
+}
+
+/**
+ * Cute bouncy pastel pill switch styled for Kawaii AMOLED Glass.
+ */
+@Composable
+fun KawaiiSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    accentColor: Color = KawaiiAmoledTokens.SakuraPink,
+) {
+    val isDark = LocalDarkMode.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+
+    val trackColor by animateColorAsState(
+        targetValue = when {
+            checked -> accentColor.copy(alpha = if (enabled) 0.92f else 0.45f)
+            isDark -> Color(0xFF232030)
+            else -> MaterialTheme.colorScheme.surfaceContainerHighest
+        },
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        label = "kawaii_switch_track",
+    )
+    val thumbColor by animateColorAsState(
+        targetValue = when {
+            checked -> Color(0xFF1A1224)
+            isDark -> KawaiiAmoledTokens.TextSecondary
+            else -> MaterialTheme.colorScheme.outline
+        },
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        label = "kawaii_switch_thumb",
+    )
+    val thumbOffset by animateDpAsState(
+        targetValue = if (checked) 20.dp else 2.dp,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "kawaii_switch_offset",
+    )
+    val thumbScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.88f else if (checked) 1.0f else 0.84f,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "kawaii_switch_scale",
+    )
+
+    val borderColor = if (checked) {
+        accentColor.copy(alpha = 0.6f)
+    } else if (isDark) {
+        Color.White.copy(alpha = 0.12f)
+    } else {
+        Color.Black.copy(alpha = 0.12f)
+    }
+
+    Box(
+        modifier = modifier
+            .width(48.dp)
+            .height(28.dp)
+            .clip(CircleShape)
+            .background(trackColor)
+            .border(1.dp, borderColor, CircleShape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                enabled = enabled,
+                role = Role.Switch,
+                onClick = { onCheckedChange(!checked) },
+            )
+            .padding(2.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Box(
+            modifier = Modifier
+                .offset(x = thumbOffset)
+                .size(22.dp)
+                .scale(thumbScale)
+                .clip(CircleShape)
+                .background(thumbColor)
+        )
+    }
+}
+
+/**
+ * Soft rounded AMOLED glass text field with pastel focus outline.
+ */
+@Composable
+fun KawaiiGlassTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    placeholder: (@Composable () -> Unit)? = null,
+    leadingIcon: (@Composable () -> Unit)? = null,
+    trailingIcon: (@Composable () -> Unit)? = null,
+    singleLine: Boolean = true,
+    accentColor: Color = KawaiiAmoledTokens.LavenderMist,
+) {
+    val isDark = LocalDarkMode.current
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier.fillMaxWidth(),
+        placeholder = placeholder,
+        leadingIcon = leadingIcon,
+        trailingIcon = trailingIcon,
+        singleLine = singleLine,
+        shape = RoundedCornerShape(16.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = if (isDark) KawaiiAmoledTokens.GlassFieldBg else MaterialTheme.colorScheme.surfaceContainerLow,
+            unfocusedContainerColor = if (isDark) KawaiiAmoledTokens.GlassFieldBg else MaterialTheme.colorScheme.surfaceContainerLow,
+            focusedBorderColor = accentColor.copy(alpha = 0.8f),
+            unfocusedBorderColor = if (isDark) Color.White.copy(alpha = 0.10f) else MaterialTheme.colorScheme.outlineVariant,
+            focusedTextColor = if (isDark) KawaiiAmoledTokens.TextPrimary else MaterialTheme.colorScheme.onSurface,
+            unfocusedTextColor = if (isDark) KawaiiAmoledTokens.TextPrimary else MaterialTheme.colorScheme.onSurface,
+            cursorColor = accentColor,
+        ),
+    )
+}
 
 private data class CardGroupItem(
     val onClick: (() -> Unit)?,
@@ -62,7 +203,6 @@ private data class CardGroupItem(
     val leadingContent: (@Composable () -> Unit)?,
     val trailingContent: (@Composable () -> Unit)?,
     val colors: ListItemColors?,
-    // 不为空时是表单项，标题行下方接这块内容
     val formContent: (@Composable ColumnScope.() -> Unit)? = null,
 )
 
@@ -82,7 +222,6 @@ interface CardGroupScope {
         headlineContent: @Composable () -> Unit,
     )
 
-    // 表单项：标题行下方带一块自定义内容（输入框、滑块等），不传标题时整项都是自定义内容
     fun formItem(
         modifier: Modifier = Modifier,
         headlineContent: (@Composable () -> Unit)? = null,
@@ -144,12 +283,12 @@ private class CardGroupScopeImpl : CardGroupScope {
     }
 }
 
-// 带开关的项，点整行也能切换
 fun CardGroupScope.switchItem(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    accentColor: Color = KawaiiAmoledTokens.SakuraPink,
     supportingContent: (@Composable () -> Unit)? = null,
     leadingContent: (@Composable () -> Unit)? = null,
     headlineContent: @Composable () -> Unit,
@@ -161,66 +300,72 @@ fun CardGroupScope.switchItem(
     supportingContent = supportingContent,
     leadingContent = leadingContent,
     trailingContent = {
-        Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
+        KawaiiSwitch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            enabled = enabled,
+            accentColor = accentColor,
+        )
     },
     headlineContent = headlineContent,
 )
 
-// 分组里第 index 项的形状，给不方便走 CardGroup 的列表（比如可拖拽排序的）用
 fun cardGroupItemShape(index: Int, count: Int): Shape {
     val top = if (index == 0) CardGroupCorner else CardGroupInnerCorner
     val bottom = if (index == count - 1) CardGroupCorner else CardGroupInnerCorner
     return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
 }
 
-// 列表项开头带圆形底色的图标
 @Composable
 fun CardGroupIcon(
     icon: ImageVector,
     modifier: Modifier = Modifier,
-    containerColor: Color = MaterialTheme.colorScheme.secondaryContainer,
-    contentColor: Color = MaterialTheme.colorScheme.onSecondaryContainer,
+    containerColor: Color = KawaiiAmoledTokens.LavenderMist,
+    contentColor: Color = containerColor,
 ) {
     val animatedContainerColor by animateColorAsState(
         targetValue = containerColor,
         animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+        label = "card_icon_bg",
     )
     val animatedContentColor by animateColorAsState(
         targetValue = contentColor,
         animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+        label = "card_icon_fg",
     )
     Box(
         modifier = modifier
             .size(40.dp)
-            .background(animatedContainerColor.copy(alpha = 0.18f), RoundedCornerShape(13.dp))
-            .border(1.dp, animatedContainerColor.copy(alpha = 0.32f), RoundedCornerShape(13.dp)),
+            .background(animatedContainerColor.copy(alpha = 0.16f), RoundedCornerShape(13.dp))
+            .border(1.dp, animatedContainerColor.copy(alpha = 0.34f), RoundedCornerShape(13.dp)),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
             modifier = Modifier.size(19.dp),
-            tint = Color(0xFFF5F5F7),
+            tint = animatedContentColor,
         )
     }
 }
 
-// 标题行右侧显示当前取值的小标签，比如滑块的数值
 @Composable
 fun CardGroupValue(
     text: String,
     modifier: Modifier = Modifier,
+    accentColor: Color = KawaiiAmoledTokens.SkyCloud,
 ) {
+    val isDark = LocalDarkMode.current
     Surface(
         modifier = modifier,
         shape = CircleShape,
-        color = Color(0xFF1E1E24),
-        contentColor = Color(0xFFE5E5EA),
+        color = if (isDark) accentColor.copy(alpha = 0.14f) else MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = if (isDark) accentColor else MaterialTheme.colorScheme.onSecondaryContainer,
+        border = if (isDark) BorderStroke(1.dp, accentColor.copy(alpha = 0.32f)) else null,
     ) {
         Text(
             text = text,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-            // 等宽数字，拖动滑块时标签宽度不跳
             style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
             maxLines = 1,
         )
@@ -234,21 +379,22 @@ private fun CardGroupFormItem(
     count: Int,
     index: Int,
 ) {
+    val isDark = LocalDarkMode.current
     Surface(
         modifier = item.modifier.fillMaxWidth(),
         shape = cardGroupItemShape(index, count),
-        color = Color(0xFF141416),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
+        color = if (isDark) KawaiiAmoledTokens.GlassSurface else MaterialTheme.colorScheme.surfaceContainer,
+        contentColor = if (isDark) KawaiiAmoledTokens.TextPrimary else MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(1.dp, glassBorderBrush(isDark)),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (item.headlineContent != null || item.leadingContent != null || item.trailingContent != null) {
                 Row(
-                    // 和 ListItem 一致：带说明文字时，两侧内容靠上对齐
                     verticalAlignment = if (item.supportingContent != null) Alignment.Top else Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     item.leadingContent?.invoke()
                     Column(
@@ -260,7 +406,7 @@ private fun CardGroupFormItem(
                         }
                         item.supportingContent?.let { supporting ->
                             CompositionLocalProvider(
-                                LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant
+                                LocalContentColor provides if (isDark) KawaiiAmoledTokens.TextSecondary else MaterialTheme.colorScheme.onSurfaceVariant
                             ) {
                                 ProvideTextStyle(MaterialTheme.typography.bodyMedium, supporting)
                             }
@@ -280,6 +426,7 @@ private fun CardGroupListItem(
     count: Int,
     index: Int,
 ) {
+    val isDark = LocalDarkMode.current
     val isFirst = index == 0
     val isLast = index == count - 1
 
@@ -289,10 +436,17 @@ private fun CardGroupListItem(
     val topCorner by animateDpAsState(
         targetValue = if (isPressed || count == 1 || isFirst) CardGroupCorner else CardGroupInnerCorner,
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "card_top_corner",
     )
     val bottomCorner by animateDpAsState(
         targetValue = if (isPressed || count == 1 || isLast) CardGroupCorner else CardGroupInnerCorner,
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "card_bottom_corner",
+    )
+    val itemScale by animateFloatAsState(
+        targetValue = if (isPressed && item.onClick != null) 0.985f else 1f,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "card_press_scale",
     )
 
     val itemShape = RoundedCornerShape(
@@ -305,8 +459,9 @@ private fun CardGroupListItem(
         headlineContent = item.headlineContent ?: {},
         modifier = item.modifier
             .fillMaxWidth()
+            .scale(itemScale)
             .clip(itemShape)
-            .border(1.dp, Color.White.copy(alpha = 0.08f), itemShape)
+            .border(1.dp, glassBorderBrush(isDark), itemShape)
             .then(
                 if (item.onClick != null) {
                     Modifier.clickable(
@@ -320,13 +475,19 @@ private fun CardGroupListItem(
         supportingContent = item.supportingContent,
         leadingContent = item.leadingContent,
         trailingContent = item.trailingContent,
-        colors = item.colors ?: androidx.compose.material3.ListItemDefaults.colors(
-            containerColor = Color(0xFF121216),
-            headlineColor = Color(0xFFF8F8FA),
-            supportingColor = Color(0xFF94949E),
-            overlineColor = Color(0xFF8E8E93),
-            trailingIconColor = Color(0xFF94949E),
-        ),
+        colors = item.colors ?: if (isDark) {
+            ListItemDefaults.colors(
+                containerColor = if (isPressed) KawaiiAmoledTokens.GlassSurfacePressed else KawaiiAmoledTokens.GlassSurface,
+                headlineColor = KawaiiAmoledTokens.TextPrimary,
+                supportingColor = KawaiiAmoledTokens.TextSecondary,
+                overlineColor = KawaiiAmoledTokens.TextMuted,
+                trailingIconColor = KawaiiAmoledTokens.TextMuted,
+            )
+        } else {
+            ListItemDefaults.colors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            )
+        },
     )
 }
 
@@ -334,16 +495,30 @@ private fun CardGroupListItem(
 fun CardGroup(
     modifier: Modifier = Modifier,
     title: (@Composable () -> Unit)? = null,
+    accentColor: Color = KawaiiAmoledTokens.LavenderMist,
     content: CardGroupScope.() -> Unit,
 ) {
+    val isDark = LocalDarkMode.current
     val scope = CardGroupScopeImpl()
     scope.content()
 
     Column(modifier = modifier) {
         if (title != null) {
-            CompositionLocalProvider(LocalContentColor provides Color(0xFF9A9AA8)) {
-                ProvideTextStyle(MaterialTheme.typography.titleSmallEmphasized) {
-                    Box(modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 8.dp)) {
+            Row(
+                modifier = Modifier.padding(start = 6.dp, top = 10.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(accentColor.copy(alpha = 0.9f))
+                )
+                CompositionLocalProvider(
+                    LocalContentColor provides if (isDark) KawaiiAmoledTokens.TextSecondary else MaterialTheme.colorScheme.onSurfaceVariant
+                ) {
+                    ProvideTextStyle(MaterialTheme.typography.titleSmallEmphasized) {
                         title()
                     }
                 }
@@ -388,15 +563,15 @@ private fun CardGroupPreview() {
                 title = { Text("About") },
             ) {
                 item(
-                    headlineContent = { Text("第一项") },
+                    headlineContent = { Text("First") },
                 )
                 item(
-                    headlineContent = { Text("第二项") },
-                    supportingContent = { Text("支持文本") },
+                    headlineContent = { Text("Second") },
+                    supportingContent = { Text("Supporting text") },
                 )
                 item(
                     onClick = {},
-                    headlineContent = { Text("第三项") },
+                    headlineContent = { Text("Third") },
                     trailingContent = { Text("→") },
                 )
             }
