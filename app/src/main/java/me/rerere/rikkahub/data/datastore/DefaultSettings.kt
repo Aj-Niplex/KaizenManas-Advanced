@@ -3,6 +3,7 @@ package me.rerere.rikkahub.data.datastore
 import me.rerere.rikkahub.data.ai.prompts.LEARNING_MODE_PROMPT
 import me.rerere.rikkahub.data.model.AgentWorkspaceMount
 import me.rerere.rikkahub.data.model.Assistant
+import me.rerere.rikkahub.data.model.DEFAULT_BUILTIN_SKILLS
 import me.rerere.rikkahub.data.model.MountAccessMode
 import me.rerere.rikkahub.data.model.InjectionPosition
 import me.rerere.rikkahub.data.model.PromptInjection
@@ -38,7 +39,7 @@ internal val DEFAULT_ASSISTANTS = listOf(
             Use `obsidian_list_notes`, `obsidian_read_note`, `obsidian_write_note`, `obsidian_move_note`, `obsidian_delete_note`, `obsidian_search_vault`, `obsidian_list_backlinks`, `obsidian_daily_note`, and `obsidian_list_tags` to manage both vaults cleanly (both vaults are also live-mounted in PRoot at `/obsidian/user` and `/obsidian/agent`).
             Never expose raw API keys; request credentials via the Vault.
         """.trimIndent(),
-        enabledSkills = setOf("workspace-terminal", "obsidian-vault"),
+        enabledSkills = DEFAULT_BUILTIN_SKILLS,
         workspaceMounts = listOf(
             AgentWorkspaceMount(mountPath = "/workspace", label = "Code Workspace", mode = MountAccessMode.RW),
             AgentWorkspaceMount(mountPath = "/obsidian/user", label = "User Obsidian Vault (User Notes)", mode = MountAccessMode.RW),
