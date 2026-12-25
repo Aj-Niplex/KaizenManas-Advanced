@@ -9,6 +9,7 @@ import me.rerere.rikkahub.data.ai.tools.local.LocalTools
 import me.rerere.rikkahub.data.event.AppEventBus
 import me.rerere.rikkahub.phoneuse.PhoneUseManager
 import me.rerere.rikkahub.service.BackgroundShellManager
+import me.rerere.rikkahub.service.RootfsDownloadManager
 import me.rerere.rikkahub.service.ChatFloatingTracker
 import me.rerere.rikkahub.service.ChatNotificationManager
 import me.rerere.rikkahub.service.ChatService
@@ -124,6 +125,16 @@ val appModule = module {
             context = get(),
             workspaceRepository = get(),
             secretVault = get(),
+        )
+    }
+
+    single {
+        RootfsDownloadManager(
+            context = get(),
+            appScope = get(),
+            workspaceRepository = get(),
+            terminalSessionManager = get(),
+            backgroundShellManager = get(),
         )
     }
 
