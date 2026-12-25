@@ -1,6 +1,7 @@
 package me.rerere.rikkahub.ui.components.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -48,6 +49,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
@@ -58,6 +60,7 @@ import me.rerere.hugeicons.stroke.Play
 import me.rerere.rikkahub.ui.context.LocalTTSState
 import me.rerere.rikkahub.ui.context.LocalToaster
 import me.rerere.rikkahub.ui.hooks.CustomTtsState
+import me.rerere.rikkahub.ui.theme.KawaiiAmoledTokens
 import me.rerere.tts.model.PlaybackState
 import me.rerere.tts.model.PlaybackStatus
 import me.rerere.ui.overlay.DraggableOverlay
@@ -83,7 +86,9 @@ fun TTSController(modifier: Modifier = Modifier) {
 
     val isSpeaking by ttsState.isSpeaking.collectAsState()
     val playbackState by ttsState.playbackState.collectAsState()
+    val spokenChunks by ttsState.spokenChunks.collectAsState()
     var isVisible by remember { mutableStateOf(false) }
+    var isExpanded by remember { mutableStateOf(false) }
     var elapsedSeconds by remember { mutableLongStateOf(0L) }
 
     LaunchedEffect(ttsState, toaster) {
@@ -118,8 +123,8 @@ fun TTSController(modifier: Modifier = Modifier) {
     DraggableOverlay(
         modifier = modifier
             .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
-            .padding(bottom = 86.dp),
-        alignment = Alignment.BottomCenter,
+            .padding(top = 64.dp, end = 8.dp),
+        alignment = Alignment.TopEnd,
     ) {
         AnimatedVisibility(
             visible = isVisible,
@@ -130,6 +135,9 @@ fun TTSController(modifier: Modifier = Modifier) {
                 playbackState = playbackState,
                 elapsedSeconds = elapsedSeconds,
                 ttsState = ttsState,
+                isExpanded = isExpanded,
+                spokenChunks = spokenChunks,
+                onToggleExpand = { isExpanded = !isExpanded },
                 onRewind = {
                     ttsState.rewind(15_000L)
                     elapsedSeconds = (elapsedSeconds - 15L).coerceAtLeast(0L)
@@ -153,6 +161,9 @@ private fun GrokStyleTtsPill(
     playbackState: PlaybackState,
     elapsedSeconds: Long,
     ttsState: CustomTtsState,
+    isExpanded: Boolean,
+    spokenChunks: List<String>,
+    onToggleExpand: () -> Unit,
     onRewind: () -> Unit,
     onForward: () -> Unit,
     onClose: () -> Unit,
@@ -164,63 +175,75 @@ private fun GrokStyleTtsPill(
         elapsedSeconds
     }
 
+    val activeLine = if (spokenChunks.isNotEmpty()) {
+        val idx = (progress * spokenChunks.size).toInt().coerceIn(0, spokenChunks.lastIndex)
+        spokenChunks[idx]
+    } else null
+
     Surface(
-        shape = RoundedCornerShape(28.dp),
-        color = GrokPillBackground,
-        border = BorderStroke(1.dp, GrokPillBorder),
+        shape = RoundedCornerShape(24.dp),
+        color = KawaiiAmoledTokens.GlassSurfaceElevated,
+        border = BorderStroke(1.dp, KawaiiAmoledTokens.SakuraPink.copy(alpha = 0.35f)),
         shadowElevation = 10.dp,
         modifier = Modifier
-            .padding(horizontal = 12.dp)
-            .widthIn(min = 264.dp),
+            .padding(horizontal = 8.dp)
+            .animateContentSize(),
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Row(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.padding(horizontal = 7.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                // 1. Play / Pause primary circle
                 GrokPlayPauseButton(
                     playbackState = playbackState,
                     ttsState = ttsState,
                 )
 
-                // 2. Rewind 15s
-                Seek15Button(
-                    isForward = false,
-                    onClick = onRewind,
-                )
+                if (isExpanded) {
+                    Seek15Button(isForward = false, onClick = onRewind)
+                    Seek15Button(isForward = true, onClick = onForward)
+                    GrokSpeedButton(
+                        speed = playbackState.speed,
+                        onClick = {
+                            val currentIdx = SpeedSteps.indexOfFirst { kotlin.math.abs(it - playbackState.speed) < 0.05f }
+                            val nextSpeed = SpeedSteps[(currentIdx + 1) % SpeedSteps.size]
+                            ttsState.setSpeed(nextSpeed)
+                        },
+                    )
+                }
 
-                // 3. Forward 15s
-                Seek15Button(
-                    isForward = true,
-                    onClick = onForward,
-                )
-
-                // 4. Speed capsule (1x, 1.25x, 1.5x, 2x, 0.75x)
-                GrokSpeedButton(
-                    speed = playbackState.speed,
-                    onClick = {
-                        val currentIdx = SpeedSteps.indexOfFirst { kotlin.math.abs(it - playbackState.speed) < 0.05f }
-                        val nextSpeed = SpeedSteps[(currentIdx + 1) % SpeedSteps.size]
-                        ttsState.setSpeed(nextSpeed)
-                    },
-                )
-
-                // 5. Elapsed timer (M:SS)
                 Text(
                     text = formatElapsedTime(displaySeconds),
-                    color = GrokMutedText,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
+                    color = KawaiiAmoledTokens.SkyCloud,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
                     fontFamily = FontFamily.Monospace,
-                    modifier = Modifier.padding(horizontal = 4.dp),
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable(onClick = onToggleExpand)
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
                 )
 
-                // 6. Close / Stop button
                 Box(
                     modifier = Modifier
-                        .size(34.dp)
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(KawaiiAmoledTokens.LavenderMist.copy(alpha = 0.16f))
+                        .clickable(onClick = onToggleExpand),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = if (isExpanded) "−" else "+",
+                        color = KawaiiAmoledTokens.LavenderMist,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
                         .clip(CircleShape)
                         .background(GrokSecondaryButtonBg)
                         .clickable(onClick = onClose),
@@ -230,16 +253,35 @@ private fun GrokStyleTtsPill(
                         imageVector = HugeIcons.Cancel01,
                         contentDescription = "Stop TTS",
                         tint = GrokIconTint,
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier.size(14.dp),
                     )
                 }
             }
 
-            // Sleek bottom progress bar inside the pill
+            if (isExpanded && !activeLine.isNullOrBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = KawaiiAmoledTokens.ButterCream.copy(alpha = 0.14f),
+                    modifier = Modifier
+                        .widthIn(max = 260.dp)
+                        .padding(horizontal = 10.dp)
+                        .padding(bottom = 6.dp),
+                ) {
+                    Text(
+                        text = activeLine,
+                        color = KawaiiAmoledTokens.ButterCream,
+                        fontSize = 11.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                }
+            }
+
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
+                    .widthIn(min = if (isExpanded) 220.dp else 110.dp)
+                    .padding(horizontal = 14.dp)
                     .padding(bottom = 4.dp)
                     .height(2.dp)
                     .clip(CircleShape)
@@ -250,7 +292,7 @@ private fun GrokStyleTtsPill(
                         .fillMaxWidth(progress.coerceIn(0f, 1f))
                         .height(2.dp)
                         .clip(CircleShape)
-                        .background(GrokProgressFill),
+                        .background(KawaiiAmoledTokens.SakuraPink),
                 )
             }
         }
