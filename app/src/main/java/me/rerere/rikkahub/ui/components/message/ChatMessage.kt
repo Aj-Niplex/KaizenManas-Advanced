@@ -168,18 +168,6 @@ fun ChatMessage(
     val colorScheme = MaterialTheme.colorScheme
     val isGroupChat = LocalKaizenIsGroupChat.current
     val isClearScreen = LocalKaizenClearScreenMode.current
-    var isCollapsed by remember(node.id) { mutableStateOf(false) }
-    val previewSnippet = remember(message.parts) {
-        message.parts
-            .filterIsInstance<UIMessagePart.Text>()
-            .joinToString(" ") { it.text }
-            .replace(Regex("\\s+"), " ")
-            .trim()
-            .take(88)
-            .ifBlank { if (message.role == MessageRole.USER) "User message" else "Agent response" }
-    }
-    val canCollapse = !isClearScreen && !loading && !message.parts.isEmptyUIMessage() && (message.role == MessageRole.ASSISTANT || previewSnippet.length > 60)
-
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -187,58 +175,23 @@ fun ChatMessage(
         horizontalAlignment = if (message.role == MessageRole.USER) Alignment.End else Alignment.Start,
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        // Minimal header: NO user name, NO AI name in 1:1 DMs; only @username in Group Chats + subtle collapse toggle
-        if (canCollapse || (isGroupChat && message.role == MessageRole.ASSISTANT && assistant != null)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = if (message.role == MessageRole.USER) Arrangement.End else Arrangement.SpaceBetween,
+        // Minimal header: NO user name, NO AI name in 1:1 DMs; only @username pill in Group Chats
+        if (isGroupChat && message.role == MessageRole.ASSISTANT && assistant != null) {
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = Color(0xFF132230),
+                border = BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.35f)),
             ) {
-                if (isGroupChat && message.role == MessageRole.ASSISTANT && assistant != null) {
-                    Text(
-                        text = "@${assistant.resolvedUsername()}",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = Color(0xFF38BDF8),
-                    )
-                } else if (message.role == MessageRole.ASSISTANT) {
-                    Box(modifier = Modifier.size(1.dp))
-                }
-                if (canCollapse) {
-                    Surface(
-                        onClick = { isCollapsed = !isCollapsed },
-                        shape = RoundedCornerShape(999.dp),
-                        color = Color(0xFF141416).copy(alpha = 0.72f),
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
-                    ) {
-                        Text(
-                            text = if (isCollapsed) "▸ Expand" else "▾",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFF8E8E93),
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                        )
-                    }
-                }
+                Text(
+                    text = "@${assistant.resolvedUsername()}",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = Color(0xFF38BDF8),
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                )
             }
         }
 
-        if (isCollapsed && !isClearScreen) {
-            Surface(
-                onClick = { isCollapsed = false },
-                shape = RoundedCornerShape(14.dp),
-                color = Color(0xFF141416),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    text = previewSnippet,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFF8E8E93),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                )
-            }
-        } else {
+        run {
             CompositionLocalProvider(
                 LocalTextStyle provides textStyle,
                 LocalWorkspaceId provides assistant?.workspaceId?.toString(),
