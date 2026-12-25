@@ -23,6 +23,7 @@ import me.rerere.rikkahub.data.db.entity.WorkspaceEntity
 import me.rerere.rikkahub.data.model.WorkspaceStorageMount
 import me.rerere.rikkahub.data.repository.WorkspaceRepository
 import me.rerere.rikkahub.service.BackgroundShellManager
+import me.rerere.rikkahub.service.RootfsDownloadManager
 import me.rerere.workspace.RootfsInstallProgress
 import me.rerere.workspace.RootfsInstallStage
 import me.rerere.workspace.WorkspaceCommandResult
@@ -37,6 +38,7 @@ class WorkspaceDetailVM(
     private val repository: WorkspaceRepository,
     private val terminalSessionManager: WorkspaceTerminalSessionManager,
     private val backgroundShellManager: BackgroundShellManager,
+    private val rootfsDownloadManager: RootfsDownloadManager,
 ) : ViewModel() {
     private val _state = MutableStateFlow(WorkspaceDetailState())
     val state = _state.asStateFlow()
@@ -119,11 +121,8 @@ class WorkspaceDetailVM(
     private val _terminalState = MutableStateFlow(WorkspaceTerminalState())
     val terminalState = _terminalState.asStateFlow()
 
-    private val _installProgress = MutableStateFlow<RootfsInstallProgress?>(null)
-    val installProgress = _installProgress.asStateFlow()
-
-    private val _installError = MutableStateFlow<String?>(null)
-    val installError = _installError.asStateFlow()
+    val installProgress = rootfsDownloadManager.progress
+    val installError = rootfsDownloadManager.error
 
     private val _settingsError = MutableStateFlow<String?>(null)
     val settingsError = _settingsError.asStateFlow()
@@ -384,30 +383,24 @@ class WorkspaceDetailVM(
     }
 
     fun installRootfs(url: String) {
-        viewModelScope.launch {
-            _installError.value = null
-            val workspace = state.value.workspace ?: return@launch
-            _installProgress.value = RootfsInstallProgress(stage = RootfsInstallStage.DOWNLOADING)
-            try {
-                terminalSessionManager.closeWorkspace(workspace.root)
-                backgroundShellManager.killWorkspace(workspace.id)
-                repository.installRootfs(workspace.id, url) { progress ->
-                    _installProgress.value = progress
-                }
+        val workspace = state.value.workspace ?: return
+        rootfsDownloadManager.startInstall(
+            workspaceId = workspace.id,
+            url = url,
+            onCompleted = {
                 loadWorkspace()
                 refresh()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (error: Throwable) {
-                _installError.value = error.message.orEmpty()
-            } finally {
-                _installProgress.value = null
-            }
-        }
+            },
+        )
+    }
+
+    fun cancelInstallRootfs() {
+        rootfsDownloadManager.cancel()
+        loadWorkspace()
     }
 
     fun dismissInstallError() {
-        _installError.value = null
+        rootfsDownloadManager.dismissError()
     }
 
     fun executeTerminalCommand(command: String) {
