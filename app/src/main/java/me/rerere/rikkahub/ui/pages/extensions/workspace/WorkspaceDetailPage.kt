@@ -742,6 +742,11 @@ private fun InstallRootfsDialog(
                         ),
                     )
                 }
+                Text(
+                    text = "Shared across all workspaces: download once and every workspace reuses the same Linux packages while keeping its own isolated /workspace files.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFF81C784),
+                )
                 if (isKaizenMax) {
                     Text(
                         text = "Pre-loaded for Android PRoot: Python 3, uv, Node.js, Git, gh, rg, fd, jq, sqlite3, yt-dlp, ffmpeg, tmux, and PRoot apt/DNS fixes.",
