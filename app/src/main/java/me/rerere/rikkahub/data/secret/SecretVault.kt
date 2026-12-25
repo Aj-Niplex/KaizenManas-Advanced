@@ -346,7 +346,7 @@ class SecretVault(
                 val isReferenced = record.metadata.alias in referencedAliases ||
                     containsEnvToken(rewritten, envName)
                 if (!isReferenced) return@forEach
-                val policy = secretPolicies[record.metadata.alias] ?: SecretAccessPolicy.ALLOWED
+                val policy = secretPolicies[record.metadata.alias] ?: SecretAccessPolicy.ASK_EACH_TIME
                 if (policy == SecretAccessPolicy.BLOCKED) {
                     blocked.add(record.metadata.alias)
                     return@forEach
