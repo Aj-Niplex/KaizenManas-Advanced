@@ -120,6 +120,8 @@ internal val SETTINGS_FIELDS: List<SettingsField<*, *>> = with(SettingsStore) {
         plain(ENABLE_AUTO_COMPRESS, Settings::enableAutoCompress) { copy(enableAutoCompress = it) },
         plain(AUTO_APPROVE_TOOLS, Settings::autoApproveTools) { copy(autoApproveTools = it) },
         plain(HIDDEN_CLOUD_MODE, Settings::hiddenCloudMode) { copy(hiddenCloudMode = it) },
+        plain(USER_OBSIDIAN_VAULT_PATH, Settings::userObsidianVaultPath) { copy(userObsidianVaultPath = it) },
+        plain(AGENT_OBSIDIAN_VAULT_PATH, Settings::agentObsidianVaultPath) { copy(agentObsidianVaultPath = it) },
         plain(AUTO_COMPRESS_THRESHOLD, Settings::autoCompressThreshold) { copy(autoCompressThreshold = it) },
 
         // 提供商
