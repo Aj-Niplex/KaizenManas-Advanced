@@ -191,8 +191,8 @@ object CustomColors {
     val cardColors: CardColors
         @Composable get() = if (LocalDarkMode.current) {
             CardDefaults.cardColors(
-                containerColor = Color(0xFF141416),
-                contentColor = Color(0xFFF5F5F7),
+                containerColor = KawaiiAmoledTokens.GlassSurface,
+                contentColor = KawaiiAmoledTokens.TextPrimary,
             )
         } else {
             CardDefaults.cardColors(containerColor = colorScheme.surfaceContainer)
@@ -201,8 +201,8 @@ object CustomColors {
     val cardColorsOnSurfaceContainer: CardColors
         @Composable get() = if (LocalDarkMode.current) {
             CardDefaults.cardColors(
-                containerColor = Color(0xFF141416),
-                contentColor = Color(0xFFF5F5F7),
+                containerColor = KawaiiAmoledTokens.GlassSurface,
+                contentColor = KawaiiAmoledTokens.TextPrimary,
             )
         } else {
             CardDefaults.cardColors(containerColor = colorScheme.surfaceBright)
@@ -211,12 +211,12 @@ object CustomColors {
     val listItemColors: ListItemColors
         @Composable get() = if (LocalDarkMode.current) {
             ListItemDefaults.colors(
-                containerColor = Color(0xFF141416),
-                headlineColor = Color(0xFFF5F5F7),
-                supportingColor = Color(0xFF8E8E93),
-                overlineColor = Color(0xFF8E8E93),
-                leadingIconColor = Color(0xFFD1D1D6),
-                trailingIconColor = Color(0xFF8E8E93),
+                containerColor = KawaiiAmoledTokens.GlassSurface,
+                headlineColor = KawaiiAmoledTokens.TextPrimary,
+                supportingColor = KawaiiAmoledTokens.TextSecondary,
+                overlineColor = KawaiiAmoledTokens.TextMuted,
+                leadingIconColor = KawaiiAmoledTokens.LavenderMist,
+                trailingIconColor = KawaiiAmoledTokens.TextMuted,
             )
         } else {
             ListItemDefaults.colors(containerColor = colorScheme.surfaceBright)
@@ -225,10 +225,33 @@ object CustomColors {
     val floatingToolbarColors: FloatingToolbarColors
         @Composable get() = if (LocalDarkMode.current) {
             FloatingToolbarDefaults.standardFloatingToolbarColors(
-                toolbarContainerColor = Color(0xFF141416),
-                toolbarContentColor = Color(0xFFF5F5F7),
+                toolbarContainerColor = KawaiiAmoledTokens.GlassSurfaceElevated,
+                toolbarContentColor = KawaiiAmoledTokens.TextPrimary,
             )
         } else {
             FloatingToolbarDefaults.vibrantFloatingToolbarColors()
         }
+}
+
+object KawaiiAmoledTokens {
+    val BaseBlack = Color(0xFF000000)
+    val GlassSurface = Color(0xFF0F0E15).copy(alpha = 0.88f)
+    val GlassSurfaceElevated = Color(0xFF171522).copy(alpha = 0.92f)
+    val GlassSurfacePressed = Color(0xFF211E30).copy(alpha = 0.96f)
+    val GlassFieldBg = Color(0xFF12101A)
+    val GlassBorderTop = Color.White.copy(alpha = 0.16f)
+    val GlassBorderBottom = Color.White.copy(alpha = 0.04f)
+    val GlassDivider = Color.White.copy(alpha = 0.06f)
+
+    val TextPrimary = Color(0xFFFBF8FF)
+    val TextSecondary = Color(0xFFA8A3B8)
+    val TextMuted = Color(0xFF706B82)
+
+    val SakuraPink = Color(0xFFFFB7D5)
+    val LavenderMist = Color(0xFFC8B6FF)
+    val SkyCloud = Color(0xFF9CE0FF)
+    val MintMacaron = Color(0xFF9BF6D0)
+    val PeachButter = Color(0xFFFFD6A5)
+    val ButterCream = Color(0xFFFFF1A8)
+    val BerryRose = Color(0xFFFF9EB5)
 }
